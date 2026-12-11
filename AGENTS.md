@@ -21,13 +21,23 @@ See the mission and blueprint for product goals, scope, and design details.
 - `kb/decisions/` — durable decisions, rationale, evidence, and supersession history.
 - `kb/mission/CHALLENGE.md` — mission, success criteria, and project boundaries.
 - `docs/PROJECT_BLUEPRINT.md` — product and technical design proposal.
+- `pyproject.toml` and `uv.lock` — Python package metadata and locked dependencies.
+- `.python-version` — Python version selected for local development and CI.
+- `Makefile` — local verification and formatting commands.
+- `src/opspilot/` — importable Python package.
+- `tests/` — automated tests.
 - `AGENTS.md` — permanent agent working instructions.
 Update this map as files are added; distinguish existing files from planned structure.
 
 ## Commands
-Build, run, and verification commands have not been defined yet.
-Do not invent commands or claim that checks passed if they were not run.
-Add commands here when they exist and have been verified.
+Install the Python 3.14 environment and run the local verification harness:
+
+```sh
+make check
+```
+
+Apply Ruff formatting with `make format`. `make check` runs formatting check,
+lint, mypy, pytest, and package build. Run checks from the repository root.
 
 ## Automated controls
 No repository-level automated controls are currently checked in.

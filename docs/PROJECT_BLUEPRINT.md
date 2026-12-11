@@ -854,10 +854,12 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 
 - [ ] OP-001: crear o inspeccionar repo, rama y licencia; preservar `kb/mission/CHALLENGE.md`; definir `AGENTS.md`, `kb/ACTIVE.md`, `WORKFLOW.md`, `TOOL_POLICY.md` y plantillas.
 - [ ] OP-002: identificar decisiones candidatas, registrar las decisiones aprobadas que merezcan conservarse, y definir mapa de dependencias y backlog priorizado con aceptación, riesgos y learning goals.
-- [ ] OP-003: configurar paquete Python mínimo, lockfile, lint, type check, pytest, GitHub Actions y smoke test inicial.
-- [ ] OP-004: realizar una primera revisión agentiva sobre una tarea pequeña, registrar el run y comprobar que otro agente puede continuar desde los archivos del repo.
+- [ ] OP-003: configurar el paquete Python 3.14 mínimo y el harness local reproducible con `uv`, Hatchling, Ruff, mypy, pytest y GNU Make.
+- [ ] OP-004: configurar GitHub Actions para ejecutar `make check` en el mismo entorno Python 3.14.
 
-**Gate I00:** repo reproducible, instrucciones persistentes, CI inicial verde (o bloqueo explícito), plan de I01 y revisión humana. Sin llamadas pagas ni recursos cloud.
+**Aceptación final de I00:** una sesión nueva retoma el trabajo desde el contexto versionado, ejecuta `make check`, revisa CI y registra evidencia sanitizada del run. No requiere un issue o PR técnico independiente; crear trabajo correctivo separado solo si el ejercicio descubre una brecha concreta.
+
+**Gate I00:** repo reproducible, instrucciones persistentes, CI inicial verde (o bloqueo explícito), plan de I01 y revisión humana. Sin llamadas pagas ni recursos cloud. Las decisiones del entorno y harness están registradas en [DR-0003](../kb/decisions/DR-0003-python-bootstrap-and-harness.md); el paquete y el harness siguen pendientes de implementación.
 
 **Teach-back:** explicar la diferencia entre agente de desarrollo y agente del producto; demostrar cómo se limita un cambio y cómo se comprueba una tarea con criterios de aceptación.
 
