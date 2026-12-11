@@ -6,6 +6,8 @@ Its central goal is to evaluate whether RAG improves incident reports over a no-
 See the mission and blueprint for product goals, scope, and design details.
 
 ## Start here
+- Read `kb/ACTIVE.md` first for current objectives, active tracks, next gates, blockers, and links.
+- Verify mutable status against the live repository and systems; the index is a snapshot.
 - Read `kb/mission/CHALLENGE.md` for the agreed mission, success criteria, and boundaries.
 - Read `docs/PROJECT_BLUEPRINT.md` for proposed requirements and architecture.
 - For RAG evaluation work, consult Section 10 of the blueprint for the current proposed protocol.
@@ -14,6 +16,7 @@ See the mission and blueprint for product goals, scope, and design details.
 
 ## Project map
 - `README.md` — public project overview and status.
+- `kb/ACTIVE.md` — current work index, next gates, blockers, and relevant links.
 - `kb/mission/CHALLENGE.md` — mission, success criteria, and project boundaries.
 - `docs/PROJECT_BLUEPRINT.md` — product and technical design proposal.
 - `AGENTS.md` — permanent agent working instructions.
@@ -45,10 +48,14 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - Use only authorized or synthetic data. Keep secrets and private data out of the repo,
   prompts, logs, and evaluation artifacts.
 - Do not make production changes autonomously.
-- Do not incur costs, deploy, perform destructive actions, or change external systems
-  without explicit authorization.
+- Do not incur costs, deploy, perform destructive actions, or change external systems without explicit authorization.
 - Report actual checks, results, skipped checks, limitations, and unverified claims.
 - Do not weaken acceptance criteria, tests, or security controls to hide failures.
+- Keep kb/ACTIVE.md current. Rewrite existing rows instead of appending progress logs.
+- Remove completed tracks from the active index.
+- Keep ACTIVE.md under 100 lines.
+- Coordinate ACTIVE.md updates through the
+  orchestrating session when working in parallel.
 
 ## Definition of done
 - The task's agreed acceptance criteria are met, and the change stays within scope.
