@@ -7,6 +7,7 @@ See the mission and blueprint for product goals, scope, and design details.
 
 ## Start here
 - Read `kb/ACTIVE.md` first for current objectives, active tracks, next gates, blockers, and links.
+- Search `kb/` for task-relevant knowledge beyond links in `ACTIVE.md`; read only relevant notes.
 - Verify mutable status against the live repository and systems; the index is a snapshot.
 - Read `kb/mission/CHALLENGE.md` for the agreed mission, success criteria, and boundaries.
 - Read `docs/PROJECT_BLUEPRINT.md` for proposed requirements and architecture.
@@ -57,6 +58,11 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - Keep ACTIVE.md under 100 lines.
 - Coordinate ACTIVE.md updates through the
   orchestrating session when working in parallel.
+- Keep one canonical source: research notes hold reusable evidence; Decision Records hold decisions and rationale. Link related notes instead of copying them.
+- Create research and lesson notes only for reusable findings. Research records the question, dated sources, findings, and limitations; lessons state the rule, why it exists, and when/how to apply it.
+- Store unpromoted corrections as individual entries in `kb/memory/`, each with the rule, why it matters, and when/how to apply it. Maintain a short `kb/memory/INDEX.md`; create these only when the first entry is needed.
+- Promote memory to a lesson when it generalizes across tasks, to `AGENTS.md` when every session needs it, or to an automated guard when it is mechanically checkable and repeatedly missed. The owner decides promotions; remove promoted entries from active memory.
+- End every session with a brief retrospective listing corrections, reusable learning, and a proposed destination. If there are none, say so and create no knowledge-base entry.
 
 ## Definition of done
 - The task's agreed acceptance criteria are met, and the change stays within scope.
