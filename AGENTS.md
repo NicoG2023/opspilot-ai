@@ -11,12 +11,13 @@ See the mission and blueprint for product goals, scope, and design details.
 - Read `kb/mission/CHALLENGE.md` for the agreed mission, success criteria, and boundaries.
 - Read `docs/PROJECT_BLUEPRINT.md` for proposed requirements and architecture.
 - For RAG evaluation work, consult Section 10 of the blueprint for the current proposed protocol.
-- Read the relevant issue, PR, ADR, or contract when one exists.
+- Read the relevant issue, PR, Decision Record, or contract when one exists.
 - Treat proposed designs as plans, not as implemented or verified capabilities.
 
 ## Project map
 - `README.md` — public project overview and status.
 - `kb/ACTIVE.md` — current work index, next gates, blockers, and relevant links.
+- `kb/decisions/` — durable decisions, rationale, evidence, and supersession history.
 - `kb/mission/CHALLENGE.md` — mission, success criteria, and project boundaries.
 - `docs/PROJECT_BLUEPRINT.md` — product and technical design proposal.
 - `AGENTS.md` — permanent agent working instructions.

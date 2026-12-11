@@ -17,7 +17,7 @@ El proyecto persigue dos objetivos inseparables:
 
 La meta profesional es generar evidencia real y demostrable para candidaturas de Junior AI Engineer, Applied AI Engineer, Generative AI Engineer y, de manera complementaria, AI/ML Engineer, Backend Engineer y Cloud Engineer. Un proyecto personal no equivale a experiencia profesional en IA ni garantiza una puntuación determinada en Career Ops.
 
-**Convenciones:** el código, los identificadores, los commits y el README público se redactarán preferiblemente en inglés; este documento de planificación está en español. Las decisiones marcadas como propuestas podrán revisarse mediante ADR. Las métricas y cantidades objetivo no representan resultados obtenidos.
+**Convenciones:** el código, los identificadores, los commits y el README público se redactarán preferiblemente en inglés; este documento de planificación está en español. Las decisiones marcadas como propuestas podrán revisarse mediante un Decision Record. Las métricas y cantidades objetivo no representan resultados obtenidos.
 
 ### Índice
 
@@ -243,7 +243,7 @@ Las transiciones se aplican a la entidad `investigation_run`, no al estado opera
 | Persistencia | PostgreSQL, SQLAlchemy, Alembic | Datos relacionales y migraciones |
 | Vector store | pgvector | Reutilizar PostgreSQL y estudiar recuperación vectorial |
 | Búsqueda lexical | PostgreSQL full-text search | Baseline y búsqueda híbrida sin otro servicio obligatorio |
-| LLM inicial | SDK directo de OpenAI API o proveedor compatible elegido por ADR | Aprender primitivas de inferencia antes de frameworks |
+| LLM inicial | SDK directo de OpenAI API o proveedor compatible elegido y registrado en un Decision Record | Aprender primitivas de inferencia antes de frameworks |
 | Segundo LLM | Amazon Bedrock | Comparación de proveedores y práctica AWS; validar modelos y región |
 | Embeddings | API de embeddings o Sentence Transformers | Elegir con experimento de calidad/costo; registrar modelo y dimensión |
 | Orquestación | LangGraph; LangChain solo en componentes justificados | Estado, transiciones, herramientas, checkpoints, interrupts |
@@ -257,18 +257,20 @@ Las transiciones se aplican a la entidad `investigation_run`, no al estado opera
 | Cloud | AWS: ECS/Fargate, RDS PostgreSQL, S3, IAM, CloudWatch, Secrets Manager, Bedrock según necesidad | Despliegue controlado; no activar todos los servicios por defecto |
 | IaC / CI | Terraform, GitHub Actions | Automatización y evidencia de ingeniería |
 
-**Decisiones pendientes:** versiones exactas, proveedores de embeddings, modelo de generación, disponibilidad regional, esquema de autenticación, transporte MCP, checkpoint store, plataforma de tracing y presupuesto. Se validarán con documentación oficial, pruebas pequeñas y ADR antes de comprometer el diseño. No se presuponen precios, cuotas, APIs ni compatibilidad de modelos a diciembre de 2026.
+**Decisiones pendientes:** versiones exactas, proveedores de embeddings, modelo de generación, disponibilidad regional, esquema de autenticación, transporte MCP, checkpoint store, plataforma de tracing y presupuesto. Se validarán con documentación oficial y pruebas pequeñas; las decisiones aceptadas y su justificación se registrarán en `kb/decisions/`. No se presuponen precios, cuotas, APIs ni compatibilidad de modelos a diciembre de 2026.
 
-### ADR iniciales
+### Decisiones técnicas pendientes de evaluar
 
-- ADR-0001: monolito modular frente a microservicios.
-- ADR-0002: PostgreSQL + pgvector frente a vector store dedicado.
-- ADR-0003: proveedor inicial y adaptador de LLM.
-- ADR-0004: estrategia de chunking y recuperación híbrida.
-- ADR-0005: LangGraph, checkpoints y límites del workflow.
-- ADR-0006: frontera de confianza, aprobación y herramientas MCP.
-- ADR-0007: evaluación y dataset sin leakage.
-- ADR-0008: despliegue AWS y presupuesto.
+- Monolito modular frente a microservicios.
+- PostgreSQL + pgvector frente a un vector store dedicado.
+- Proveedor inicial y adaptador de LLM.
+- Estrategia de chunking y recuperación híbrida.
+- LangGraph, checkpoints y límites del workflow.
+- Frontera de confianza, aprobación y herramientas MCP.
+- Evaluación y dataset sin leakage.
+- Despliegue AWS y presupuesto.
+
+Estos temas son candidatos para discusión, no decisiones aceptadas ni registros con ID. Crear un Decision Record cuando exista una decisión concreta que merezca conservarse.
 
 ## 6. Datos, interfaces y contratos
 
@@ -598,7 +600,7 @@ Ambas dimensiones deben tener evidencia independiente. Usar Codex para generar c
 ### 13.2 Principios de trabajo
 
 1. **Specification-driven development:** cada issue parte de un problema, un alcance y criterios de aceptación observables.
-2. **Context engineering:** instrucciones persistentes, ADR, contratos y archivos de contexto reducen suposiciones y conversaciones repetidas.
+2. **Context engineering:** instrucciones persistentes, Decision Records, contratos y archivos de contexto reducen suposiciones y conversaciones repetidas.
 3. **Incrementos verticales pequeños:** un cambio debe poder probarse, revisarse y revertirse; no pedir al agente implementar el roadmap entero en una sola ejecución.
 4. **Tests como retroalimentación:** definir tests o checks de aceptación antes de considerar completado un cambio; preferir ciclos cortos y reproducibles.
 5. **Human ownership:** el propietario decide requisitos, revisa cambios, controla seguridad/costos y debe poder explicar el resultado.
@@ -623,18 +625,21 @@ No se requiere instalar una plataforma multiagente desde el primer día. Una mis
 | Archivo | Función |
 |---|---|
 | `AGENTS.md` | Reglas de trabajo permanentes, comandos, restricciones y formato de reportes |
+| `kb/ACTIVE.md` | Índice conciso del trabajo actual, siguiente paso, bloqueos y enlaces relevantes |
+| `kb/mission/CHALLENGE.md` | Misión, criterios de éxito y límites acordados del producto |
 | `docs/PROJECT_BLUEPRINT.md` | Este documento maestro |
 | `docs/architecture/OVERVIEW.md` | Arquitectura vigente, no solo propuesta |
-| `docs/adr/` | Decisiones aceptadas, propuestas o reemplazadas |
+| `kb/decisions/` | Un Decision Record por decisión, con su justificación, evidencia y enlaces de sustitución |
 | `docs/contracts/` | Contratos, invariantes, formatos y APIs |
 | `docs/agentic-engineering/WORKFLOW.md` | Proceso operativo y gates |
 | `docs/agentic-engineering/TOOL_POLICY.md` | Herramientas de desarrollo permitidas y límites |
 | `docs/agentic-engineering/runs/` | Registro sanitizado de ejecuciones de agentes |
 | `docs/learning/` | Notas humanas, ejercicios y demostraciones de comprensión |
-| `docs/STATUS.md` | Incremento actual, trabajo completado, bloqueos y próximos pasos |
 | `docs/backlog/` o GitHub Issues | Tareas, dependencias y aceptación |
 
-El agente debe leer primero `AGENTS.md`, el issue, el estado y los ADR relevantes; luego explorar solo los módulos necesarios. Si hay contradicciones, debe reportarlas y no elegir silenciosamente. Mantener un contexto breve, actualizado y jerárquico; no introducir datos sensibles ni volcar trazas completas sin necesidad.
+`kb/ACTIVE.md` es el índice canónico del trabajo actual; no crear `docs/STATUS.md` con la misma información.
+
+El agente debe leer primero `AGENTS.md` y `kb/ACTIVE.md`, y después el issue y los Decision Records relevantes; luego explorar solo los módulos necesarios. Si hay contradicciones, debe reportarlas y no elegir silenciosamente. El estado vivo del repositorio prevalece sobre las notas que puedan haber quedado desactualizadas. Mantener un contexto breve, actualizado y jerárquico; no introducir datos sensibles ni volcar trazas completas sin necesidad.
 
 ### 13.5 Ciclo operativo por issue
 
@@ -676,7 +681,7 @@ Para cambios pequeños y reversibles, el propietario puede autorizar plan e impl
 - Antes de tareas de riesgo, explicar efecto y procedimiento reversible. Nunca usar tokens de producción en prompts ni registrarlos en artefactos.
 - No instalar dependencias arbitrarias por conveniencia. Proponerlas, justificar, verificar licencia/compatibilidad y actualizar lockfile mediante flujo controlado.
 - No desactivar tests, lints, guardrails ni validadores para conseguir verde; si un test es incorrecto, justificar con evidencia y revisar el cambio separadamente.
-- No modificar `AGENTS.md`, reglas globales, ADR aceptados o criterios de aceptación para adaptarlos a una implementación fallida sin aprobación humana.
+- No modificar `AGENTS.md`, reglas globales, Decision Records aceptados o criterios de aceptación para adaptarlos a una implementación fallida sin aprobación humana.
 - Usar evidencia de ejecución efectiva; no declarar tests pasados si no se ejecutaron. Si el sandbox bloquea algo, reportar el bloqueo y pedir autorización solo cuando sea necesaria.
 
 ### 13.7 Estrategia de sesiones con Codex
@@ -749,6 +754,11 @@ opspilot-ai/
 │   ├── corpus/                 # Redistributable runbooks / fixtures
 │   ├── incidents/              # Synthetic incident data
 │   └── evaluation/             # Versioned cases and labels
+├── kb/
+│   ├── ACTIVE.md               # Current work index
+│   ├── mission/
+│   │   └── CHALLENGE.md        # Mission, success criteria and boundaries
+│   └── decisions/              # One Decision Record per durable decision
 ├── evaluations/
 │   ├── configs/
 │   ├── runners/
@@ -767,9 +777,7 @@ opspilot-ai/
 ├── scripts/
 └── docs/
     ├── PROJECT_BLUEPRINT.md
-    ├── STATUS.md
     ├── architecture/
-    ├── adr/
     ├── contracts/
     ├── backlog/
     ├── agentic-engineering/
@@ -820,7 +828,7 @@ Merge o ejecución manual autorizada: suites completas, evaluación pequeña con
 - Criterios cumplidos con evidencia; cambios limitados al alcance.
 - Pruebas pertinentes ejecutadas, resultados y bloqueos registrados.
 - Diff revisado y aprobado por el propietario; no aceptar cambios solo porque los generó un agente.
-- Documentación, ADR y contratos actualizados cuando correspondan.
+- Documentación, Decision Records y contratos actualizados cuando correspondan.
 - Sin secretos ni dependencias innecesarias; riesgos residuales explícitos.
 - Run log e issue actualizados; nota de aprendizaje humana si cierra un incremento.
 
@@ -844,8 +852,8 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 
 **Objetivo:** no comenzar con funcionalidades de IA; preparar las reglas que gobernarán todos los incrementos.
 
-- [ ] OP-001: crear o inspeccionar repo, rama y licencia; copiar este blueprint; definir `AGENTS.md`, `STATUS.md`, `WORKFLOW.md`, `TOOL_POLICY.md` y plantillas.
-- [ ] OP-002: definir ADR iniciales, mapa de dependencias y backlog priorizado con aceptación, riesgos y learning goals.
+- [ ] OP-001: crear o inspeccionar repo, rama y licencia; preservar `kb/mission/CHALLENGE.md`; definir `AGENTS.md`, `kb/ACTIVE.md`, `WORKFLOW.md`, `TOOL_POLICY.md` y plantillas.
+- [ ] OP-002: identificar decisiones candidatas, registrar las decisiones aprobadas que merezcan conservarse, y definir mapa de dependencias y backlog priorizado con aceptación, riesgos y learning goals.
 - [ ] OP-003: configurar paquete Python mínimo, lockfile, lint, type check, pytest, GitHub Actions y smoke test inicial.
 - [ ] OP-004: realizar una primera revisión agentiva sobre una tarea pequeña, registrar el run y comprobar que otro agente puede continuar desde los archivos del repo.
 
@@ -866,7 +874,7 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 
 ### I02 — LLM Engineering
 
-- [ ] OP-201: seleccionar proveedor inicial con ADR y comprobar documentación, credenciales locales y presupuesto autorizado.
+- [ ] OP-201: seleccionar proveedor inicial y registrar la decisión aprobada en `kb/decisions/`; comprobar documentación, credenciales locales y presupuesto autorizado.
 - [ ] OP-202: adaptador SDK directo, structured outputs Pydantic, fake provider, retries/timeout y registro de usage.
 - [ ] OP-203: prompt versionado y reporte baseline sin RAG; validación de formato y tratamiento de fallos.
 - [ ] OP-204: dataset de desarrollo inicial y runner de evaluación; una pequeña prueba real solo con permiso.
@@ -924,7 +932,7 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 
 ### I07 — AWS y LLMOps
 
-- [ ] OP-701: comparar arquitectura, precios y disponibilidad; ADR de presupuesto y modelo; Terraform plan revisado.
+- [ ] OP-701: comparar arquitectura, precios y disponibilidad; registrar las decisiones aprobadas de presupuesto y modelo; revisar el Terraform plan.
 - [ ] OP-702: adaptador Bedrock, pruebas de capabilities y comparación pequeña con proveedor inicial.
 - [ ] OP-703: módulos Terraform de recursos mínimos, IAM, secretos, red y observabilidad; checks de IaC.
 - [ ] OP-704: despliegue autorizado, smoke test y trazas; documentar evidencia y teardown.
@@ -937,7 +945,7 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 
 - [ ] OP-801: dashboard React con incidentes, reporte, citas, estado y errores.
 - [ ] OP-802: vista de approval y trazabilidad; no mostrar datos privados; UX de cancelación y accesibilidad básica.
-- [ ] OP-803: README inglés, diagramas, ADR, comandos de reproducción, informe de evaluación y demo grabada.
+- [ ] OP-803: README inglés, diagramas, Decision Records, comandos de reproducción, informe de evaluación y demo grabada.
 - [ ] OP-804: revisión final por agente y humano; validar security checklist, licencias y ausencia de secretos.
 - [ ] OP-805: preparar release y evidencia Career Ops; actualizar CV únicamente con lo efectivamente implementado y aprobado.
 
@@ -953,7 +961,7 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 |---|---|
 | Repositorio con historial e issues/PR | Implementación incremental, revisión y mantenimiento |
 | README en inglés | Explicación clara, instalación, límites y demo |
-| ADR y diagramas | Diseño y razonamiento sobre alternativas |
+| Decision Records y diagramas | Decisiones aprobadas, razonamiento y alternativas consideradas |
 | Dataset y manifests | Procedencia, reproducibilidad, casos y splits |
 | Evaluation report | Resultados reales de baselines, calidad, costos y fallos |
 | Suites automatizadas | Invariantes, seguridad, contratos y regresiones |
@@ -1014,7 +1022,7 @@ Priorizar los issues I00–I05. I06–I08 agregan profundidad y presentación, n
 | Costos cloud o LLM | Alto | Fake provider, presupuesto, alerts y teardown |
 | Ingestión de datos no autorizados | Alto | Corpus sintético/público permitido y metadata de licencia |
 | Tool calls inseguros | Alto | Allowlist, límites, autorización fuera del LLM y pruebas adversariales |
-| Cambios de librerías / proveedores | Medio | Lockfile, ADR y adaptadores pequeños; revisar documentación vigente |
+| Cambios de librerías / proveedores | Medio | Lockfile, Decision Records y adaptadores pequeños; revisar documentación vigente |
 | Falta de evidencia pública | Medio | Demo sanitizada y manifests reproducibles; no publicar secretos |
 | Puntajes Career Ops no mejoran | Medio | Validar claims reales y targeting junior; no optimizar el scoring artificialmente |
 
@@ -1057,11 +1065,11 @@ commit, push, merge, publish or use credentials without explicit authorization.
    state and report contradictions.
 2. Propose a minimal repository setup and context pack:
    - AGENTS.md with persistent development instructions.
+   - kb/ACTIVE.md as the current-work index; preserve the agreed mission in kb/mission/CHALLENGE.md.
    - docs/PROJECT_BLUEPRINT.md (preserve this source).
-   - docs/STATUS.md.
    - docs/agentic-engineering/WORKFLOW.md and TOOL_POLICY.md.
-   - Issue, ADR, agent-run and PR templates.
-   - Initial architecture ADRs and dependency-aware backlog.
+   - Issue, Decision Record, agent-run and PR templates.
+   - Candidate technical decisions and a dependency-aware backlog; create records only for actual decisions.
    - A minimal Python package, lockfile, lint/type/test commands and CI.
 3. Propose exact files, tests, acceptance criteria, risks, assumptions and a
    rollback approach for OP-001 through OP-004. Do not create empty scaffold
@@ -1104,7 +1112,7 @@ with me in Spanish unless I request otherwise. Keep output concise and actionabl
 ### V1.1 — Portfolio
 
 - [ ] Dashboard o demo funcional con evidencia, citas y aprobaciones.
-- [ ] README inglés, ADR, informe de evaluación, instrucciones y video.
+- [ ] README inglés, Decision Records, informe de evaluación, instrucciones y video.
 - [ ] Clasificador ML y/o segundo proveedor documentados si se completaron.
 - [ ] Despliegue AWS verificable si se autorizó y completó; de lo contrario, limitación documentada.
 - [ ] Release revisada, sin secretos, con licencias y datos permitidos.
@@ -1126,9 +1134,10 @@ Build a reliable, evidence-grounded AI incident investigation system and practic
 Agentic Engineering with human ownership.
 
 ## Read first
+- kb/ACTIVE.md
+- kb/mission/CHALLENGE.md
 - docs/PROJECT_BLUEPRINT.md
-- docs/STATUS.md
-- The current issue, applicable ADRs and contracts
+- The current issue, applicable Decision Records and contracts
 - docs/agentic-engineering/WORKFLOW.md and TOOL_POLICY.md
 
 ## Working agreement
@@ -1144,7 +1153,7 @@ Agentic Engineering with human ownership.
   resources or perform destructive operations without explicit approval.
 - New dependencies require justification and a reproducible lockfile update.
 - Report real checks, failures, skipped checks, limitations and rollback guidance.
-- Update issue context, architecture/ADR when relevant, and agent-run evidence.
+- Update issue context, Decision Records when relevant, and agent-run evidence.
 - Human approval is required before merge or issue closure.
 
 ## Commands
@@ -1170,7 +1179,7 @@ commands and expected output.
 ## Increment and priority
 ## Scope
 ## Out of scope
-## Dependencies and relevant ADRs
+## Dependencies and relevant Decision Records
 ## Contracts / invariants
 ## Acceptance criteria
 - [ ] AC-01: observable condition + verification method
@@ -1186,7 +1195,7 @@ commands and expected output.
 ### C. Prompt de planificación por issue
 
 ```text
-Read AGENTS.md, docs/STATUS.md, issue OP-XXX and the relevant ADRs/contracts.
+Read AGENTS.md, kb/ACTIVE.md, issue OP-XXX and the relevant Decision Records/contracts.
 Inspect the actual repository and git status. Do not implement yet.
 Propose a bounded implementation plan, affected files, invariants, tests, risks,
 rollback and learning objectives. Identify uncertainties and decisions needing
@@ -1209,7 +1218,7 @@ Record the sanitized agent-run log and leave the issue pending human review.
 
 ```text
 Review the diff for OP-XXX against the issue, acceptance criteria, AGENTS.md,
-contracts and ADRs. Act as a reviewer, not an implementer. Prioritize correctness,
+contracts and relevant Decision Records. Act as a reviewer, not an implementer. Prioritize correctness,
 security, data isolation, error handling, test gaps and unintended changes.
 Provide findings ordered by severity with file/line references, reproduction
 steps when feasible and recommended fixes. Distinguish observed defects from
@@ -1240,13 +1249,14 @@ hypotheses. Do not change files or approve on behalf of the human owner.
 
 Registrar solo información necesaria y sanitizada. No almacenar razonamiento privado de modelos, credenciales, datos personales ni contenido sensible. Este registro prueba el proceso observable, no cada decisión interna del agente.
 
-### G. ADR template
+### G. Decision Record template
 
 ```markdown
-# ADR-NNNN — <decision>
+# DR-NNNN — <decision>
 
 Status: Proposed | Accepted | Superseded | Rejected
 Date:
+Decision owner:
 Context:
 Decision drivers:
 Options considered:
@@ -1256,7 +1266,12 @@ Evidence or experiment:
 Security and cost considerations:
 Review trigger:
 Human approval:
+Supersedes:
+Superseded by:
+Date superseded:
 ```
+
+Create one record per decision in `kb/decisions/`. Candidate topics are not accepted decisions and do not receive IDs until a record is created. When an accepted decision changes, preserve its original rationale, mark it superseded with the date and a link to its successor, and link back to it from the new record. Never delete a superseded record.
 
 ### H. Manifiesto de experimento
 
