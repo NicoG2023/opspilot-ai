@@ -44,7 +44,7 @@ I00 needs a small Python foundation that can be reproduced and checked by a deve
 ## Evidence or references
 
 - [Mission and project boundaries](../mission/CHALLENGE.md)
-- [Bootstrap roadmap](../../docs/PROJECT_BLUEPRINT.md#i00-bootstrap-y-agentic-engineering)
+- [Bootstrap roadmap](../../docs/PROJECT_BLUEPRINT.md#i00--bootstrap-y-agentic-engineering)
 - [Repository structure proposal](../../docs/PROJECT_BLUEPRINT.md#14-estructura-del-repositorio)
 - [Verification strategy](../../docs/PROJECT_BLUEPRINT.md#15-estrategia-de-pruebas-y-ci)
 - [Agentic Engineering 101, Module 5](https://github.com/theam/agentic-engineering-101/blob/bb4ee65c85067a6c7c05bef90f82ddf3dab50c1b/content/es/05-decompose-into-tracks/README.md)

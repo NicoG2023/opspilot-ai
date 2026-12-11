@@ -20,7 +20,7 @@ implement OP-004 in a separate branch and pull request, then run the I00 accepta
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
 - [Mission](mission/CHALLENGE.md) — purpose, success criteria, and boundaries.
 - [Project blueprint](../docs/PROJECT_BLUEPRINT.md) — proposed design and roadmap.
-- [I00 bootstrap and harness](../docs/PROJECT_BLUEPRINT.md#i00-bootstrap-y-agentic-engineering) — OP-003 and OP-004.
+- [I00 bootstrap and harness](../docs/PROJECT_BLUEPRINT.md#i00--bootstrap-y-agentic-engineering) — OP-003 and OP-004.
 - [Verification strategy](../docs/PROJECT_BLUEPRINT.md#15-estrategia-de-pruebas-y-ci) — proposed test and CI layers.
 - [DR-0001](decisions/DR-0001-rag-evaluation-first.md) — RAG evaluation as the primary success criterion.
 - [DR-0002](decisions/DR-0002-context-source-of-truth.md) — project context sources and authority.

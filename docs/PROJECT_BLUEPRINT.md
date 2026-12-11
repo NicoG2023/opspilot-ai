@@ -859,7 +859,7 @@ Estimación orientativa de **6–8 semanas o más**, dependiendo del tiempo disp
 
 **Aceptación final de I00:** una sesión nueva retoma el trabajo desde el contexto versionado, ejecuta `make check`, revisa CI y registra evidencia sanitizada del run. No requiere un issue o PR técnico independiente; crear trabajo correctivo separado solo si el ejercicio descubre una brecha concreta.
 
-**Gate I00:** repo reproducible, instrucciones persistentes, CI inicial verde (o bloqueo explícito), plan de I01 y revisión humana. Sin llamadas pagas ni recursos cloud. Las decisiones del entorno y harness están registradas en [DR-0003](../kb/decisions/DR-0003-python-bootstrap-and-harness.md); el paquete y el harness siguen pendientes de implementación.
+**Gate I00:** repo reproducible, instrucciones persistentes, CI inicial verde (o bloqueo explícito), plan de I01 y revisión humana. Sin llamadas pagas ni recursos cloud. Las decisiones del entorno y harness están registradas en [DR-0003](../kb/decisions/DR-0003-python-bootstrap-and-harness.md); la implementación y la aceptación de I00 se siguen desde los issues enlazados en `kb/ACTIVE.md`.
 
 **Teach-back:** explicar la diferencia entre agente de desarrollo y agente del producto; demostrar cómo se limita un cambio y cómo se comprueba una tarea con criterios de aceptación.
 
