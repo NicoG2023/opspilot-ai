@@ -40,7 +40,7 @@ Apply Ruff formatting with `make format`. `make check` runs formatting check,
 lint, mypy, pytest, and package build. Run checks from the repository root.
 
 ## Automated controls
-No repository-level automated controls are currently checked in.
+The GitHub Actions workflow runs `make check` on pull requests, pushes to `main`, and manual dispatch. It does not enforce required reviews or block merges by itself.
 Do not describe a rule as automatically enforced unless a tool or workflow enforces it.
 GitHub-side branch protections have not been verified; do not assume they exist.
 
