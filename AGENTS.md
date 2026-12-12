@@ -20,7 +20,8 @@ See the mission and blueprint for product goals, scope, and design details.
 - `kb/ACTIVE.md` — current work index, next gates, blockers, and relevant links.
 - `kb/decisions/` — durable decisions, rationale, evidence, and supersession history.
 - `kb/mission/CHALLENGE.md` — mission, success criteria, and project boundaries.
-- `docs/PROJECT_BLUEPRINT.md` — product and technical design proposal.
+- `LICENSE` — Apache License 2.0 for OpsPilot AI code; third-party materials retain their own terms.
+- `docs/PROJECT_BLUEPRINT.md` — product specification, technical requirements, and roadmap; proposals are not proof of implementation.
 - `pyproject.toml` and `uv.lock` — Python package metadata and locked dependencies.
 - `.python-version` — Python version selected for local development and CI.
 - `Makefile` — local verification and formatting commands.
@@ -72,7 +73,8 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - Create research and lesson notes only for reusable findings. Research records the question, dated sources, findings, and limitations; lessons state the rule, why it exists, and when/how to apply it.
 - Store unpromoted corrections as individual entries in `kb/memory/`, each with the rule, why it matters, and when/how to apply it. Maintain a short `kb/memory/INDEX.md`; create these only when the first entry is needed.
 - Promote memory to a lesson when it generalizes across tasks, to `AGENTS.md` when every session needs it, or to an automated guard when it is mechanically checkable and repeatedly missed. The owner decides promotions; remove promoted entries from active memory.
-- End every session with a brief retrospective listing corrections, reusable learning, and a proposed destination. If there are none, say so and create no knowledge-base entry.
+- When closing a working session, perform a brief retrospective of corrections and reusable learning.
+  If there are none, create no knowledge-base entry.
 
 ## Definition of done
 - The task's agreed acceptance criteria are met, and the change stays within scope.
