@@ -43,6 +43,7 @@ I00 needs a small Python foundation that can be reproduced and checked by a deve
 
 ## Evidence or references
 
+- I00 final acceptance passed on commit `5269fd94ad74284a089c797cc208dc74897bd3b5`: local `make check` passed on Python 3.14, and [GitHub Actions run 48912256192](https://github.com/NicoG2023/opspilot-ai/actions/runs/48912256192) completed successfully for the same commit. The built wheel and source distribution include `LICENSE`; wheel metadata declares `Apache-2.0`.
 - [Mission and project boundaries](../mission/CHALLENGE.md)
 - [Bootstrap roadmap](../../docs/PROJECT_BLUEPRINT.md#i00--base-técnica-del-aplicativo)
 - [Repository structure proposal](../../docs/PROJECT_BLUEPRINT.md#13-estructura-del-repositorio)
