@@ -4,14 +4,14 @@
 Complete I00 by establishing a minimal, reproducible Python project and development harness.
 
 ## Next step
-Implement OP-004 in its own branch and pull request: configure GitHub Actions to run
-`make check`. After it is integrated, run the final I00 acceptance exercise.
+Review and integrate [OP-004 PR #4](https://github.com/NicoG2023/opspilot-ai/pull/4).
+After integration, run the final I00 acceptance exercise.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I00 technical bootstrap and harness | [OP-003](https://github.com/NicoG2023/opspilot-ai/issues/1) (closed), [OP-004](https://github.com/NicoG2023/opspilot-ai/issues/2) (open) | [OP-003 PR #3](https://github.com/NicoG2023/opspilot-ai/pull/3) (merged) | OP-003 is integrated; OP-004 is next. | Implement and review OP-004, then run the I00 acceptance exercise. |
+| I00 technical bootstrap and harness | [OP-003](https://github.com/NicoG2023/opspilot-ai/issues/1) (closed), [OP-004](https://github.com/NicoG2023/opspilot-ai/issues/2) (open) | [OP-003 PR #3](https://github.com/NicoG2023/opspilot-ai/pull/3) (merged), [OP-004 PR #4](https://github.com/NicoG2023/opspilot-ai/pull/4) (open) | OP-003 is integrated; OP-004 is awaiting review. | Review and integrate OP-004, then run the I00 acceptance exercise. |
 
 ## Blockers
 - Final I00 acceptance depends on OP-004 integration and the fresh-session exercise.
