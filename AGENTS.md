@@ -19,6 +19,7 @@ See the mission and blueprint for product goals, scope, and design details.
 - `README.md` — public project overview and status.
 - `kb/ACTIVE.md` — current work index, next gates, blockers, and relevant links.
 - `kb/decisions/` — durable decisions, rationale, evidence, and supersession history.
+- `kb/lessons/` — reusable working rules and when to apply them.
 - `kb/mission/CHALLENGE.md` — mission, success criteria, and project boundaries.
 - `LICENSE` — Apache License 2.0 for OpsPilot AI code; third-party materials retain their own terms.
 - `docs/PROJECT_BLUEPRINT.md` — product specification, technical requirements, and roadmap; proposals are not proof of implementation.
@@ -26,6 +27,7 @@ See the mission and blueprint for product goals, scope, and design details.
 - `.python-version` — Python version selected for local development and CI.
 - `Makefile` — local verification and formatting commands.
 - `src/opspilot/` — importable Python package.
+- `src/opspilot/application/incidents.py` — shared incident record and repository contract.
 - `tests/` — automated tests.
 - `AGENTS.md` — permanent agent working instructions.
 Update this map as files are added; distinguish existing files from planned structure.
@@ -71,6 +73,7 @@ GitHub-side branch protections have not been verified; do not assume they exist.
   orchestrating session when working in parallel.
 - Keep one canonical source: research notes hold reusable evidence; Decision Records hold decisions and rationale. Link related notes instead of copying them.
 - Create research and lesson notes only for reusable findings. Research records the question, dated sources, findings, and limitations; lessons state the rule, why it exists, and when/how to apply it.
+- When planning, creating, or updating GitHub issues, follow [the issue-authoring lesson](kb/lessons/issue-authoring.md). For a proposed batch, present its titles, sizes, and conflicts for owner review before publishing; create or update issues after approval.
 - Store unpromoted corrections as individual entries in `kb/memory/`, each with the rule, why it matters, and when/how to apply it. Maintain a short `kb/memory/INDEX.md`; create these only when the first entry is needed.
 - Promote memory to a lesson when it generalizes across tasks, to `AGENTS.md` when every session needs it, or to an automated guard when it is mechanically checkable and repeatedly missed. The owner decides promotions; remove promoted entries from active memory.
 - When closing a working session, perform a brief retrospective of corrections and reusable learning.
