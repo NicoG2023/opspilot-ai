@@ -4,16 +4,16 @@
 Prepare I01 implementation: backend and local data foundation. I00 closed at `5269fd9` after local acceptance and green CI; the shared incident contract is now defined in the package.
 
 ## Next step
-Publish the two owner-approved I01 implementation issues using the issue-authoring lesson, then start the API and persistence tracks in separate worktrees. Merge persistence first, then API.
+Start the API and persistence tracks in separate worktrees from updated `origin/main`. Merge persistence first, then update and merge the API track.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend and local data foundation | — | — | Contract prepared; two implementation issues approved but not yet published. No I01 implementation has started. | Publish issues, then implement persistence and API in parallel against the shared contract. |
+| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Contract published; both issues are open. No I01 implementation has started. | Implement persistence and API in parallel against the shared contract; merge #5 before #6. |
 
 ## Blockers
-- I01 implementation has not started; the approved issue drafts await publication.
+- None. The two tracks share a committed contract; the accepted dependency and lockfile overlap is documented in both issues.
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
