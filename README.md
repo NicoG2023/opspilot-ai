@@ -45,6 +45,23 @@ The server requires all three environment variables. Check liveness at
 `http://127.0.0.1:8000/health/ready`. Send the configured token as a bearer
 token when creating or retrieving incidents.
 
+Create an incident and copy its `id` from the JSON response:
+
+```sh
+curl --include http://127.0.0.1:8000/api/v1/incidents \
+  --header "Authorization: Bearer $OPSPILOT_API_TOKEN" \
+  --header "Content-Type: application/json" \
+  --data '{"title":"Checkout unavailable","description":"The checkout service returns 503.","service":"checkout","environment":"staging","severity":"high"}'
+```
+
+Use that `id` to retrieve the incident:
+
+```sh
+export INCIDENT_ID='paste-id-from-create-response'
+curl --include "http://127.0.0.1:8000/api/v1/incidents/$INCIDENT_ID" \
+  --header "Authorization: Bearer $OPSPILOT_API_TOKEN"
+```
+
 For integration tests, run `make integration`. It starts a disposable PostgreSQL service in an invocation-specific Compose project, assigns it an available loopback port, provides the generated `OPSPILOT_TEST_DATABASE_URL` to the test process, and cleans up that project's resources afterward. The integration fixture checks that the database is empty before applying migrations. Running the suite directly requires `OPSPILOT_TEST_DATABASE_URL` and fails closed without it; it never falls back to `DATABASE_URL`:
 
 ```sh
