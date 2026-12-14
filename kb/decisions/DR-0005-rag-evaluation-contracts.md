@@ -31,7 +31,7 @@ I01 provides an authenticated, scope-filtered incident API. The next three track
 ### Retrieval contract
 
 - The local retriever accepts a query, scope, and `top_k`, and returns evidence items with `source_id`, `version`, `locator`, and `text`.
-- Stable locators refer to Markdown section headings or text line ranges, not chunk IDs. Evaluation labels therefore survive chunk-size changes.
+- Stable Markdown locators are the heading text without leading `#` markers; text sources use line ranges. Do not use chunk IDs, so evaluation labels survive chunk-size changes.
 - Apply scope filters before returning evidence to the generator. Start with local PostgreSQL full-text plus pgvector retrieval.
 
 ### Evaluation protocol
