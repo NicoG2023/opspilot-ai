@@ -50,6 +50,11 @@ The GitHub Actions workflow runs `make check` on pull requests, pushes to `main`
 Do not describe a rule as automatically enforced unless a tool or workflow enforces it.
 GitHub-side branch protections have not been verified; do not assume they exist.
 
+## Code Review Rules
+- Compare the full diff with the issue, contracts, decisions, and current code; inspect high-risk changes line by line.
+- Report actionable findings with priority, `file:line`, a failing scenario, and evidence. An empty review is valid.
+- Triage with `FIX_NOW`, `DEFER_TO_ISSUE`, or `DISCARD`; use `ASK` when uncertain. Follow [the code-review lesson](kb/lessons/code-review.md), and do not edit during triage.
+
 ## Working conventions
 - Inspect Git status first and preserve unrelated changes.
 - Keep work within the agreed task scope; do not implement roadmap items implicitly.
@@ -92,5 +97,6 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 ## Verification
 - For behavior changes, use red/green TDD: add a focused test first, run it and capture the expected failure before implementing, then run the same test and capture the pass.
 - Before commit, prove the new tests fail when the production change is reverted while keeping the tests. Use an isolated checkout or a carefully scoped revert check; never risk unrelated or parallel worktree changes.
+- Before opening or updating a PR, critically review the complete diff against every acceptance criterion. Check adverse cases and regressions in adjacent paths, shared configuration, and resource cleanup; run targeted checks and report any gap.
 - Verification only gets tighter. Do not skip, delete, or weaken tests or checks to get green; if a check seems wrong, stop and explain why.
 - Before saying "done", run `make check` and any task-specific gate such as `make integration`. Report commands and results as evidence, list checks not run and why, and never claim a red phase without its observed output.
