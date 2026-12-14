@@ -4,16 +4,16 @@
 Implement I01 backend and local data foundation. The shared incident contract and permanent red/green verification rules are published in `main`.
 
 ## Next step
-Sync the preserved worktrees from `main`, then integrate persistence #5 before API #6.
+Review the integration-isolation issue draft, then integrate persistence #5 before API #6.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Retrospective behavioral checks pass: an incorrect API scope fails its configured-scope assertion; removing persistence scope filtering fails the cross-scope read assertion. Restored implementations pass API (12) and integration (2) tests. Original red/green chronology remains unverified. | Preserve changes, sync from main, then integrate #5 before #6. |
+| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | [PR #7](https://github.com/NicoG2023/opspilot-ai/pull/7) | PR #7 has retrospective review fixes F1–F4; CI is reported green. `make integration` worktree collisions remain a follow-up draft. Behavioral checks pass; original red/green chronology remains unverified. | Review concurrency issue draft, then integrate #5 before #6. |
 
 ## Blockers
-- Both worktrees contain uncommitted changes and predate the published verification updates; retain their work while syncing from main before PR integration.
+- OP-101 #6 has uncommitted work in its preserved worktree; retain it while syncing from `main` before integration.
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
