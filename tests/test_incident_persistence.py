@@ -43,7 +43,7 @@ def incident_repository() -> Iterator[SqlAlchemyIncidentRepository]:
         )
 
     config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", database_url)
+    config.attributes["database_url"] = database_url
     old_database_url = os.environ.get("DATABASE_URL")
     os.environ["DATABASE_URL"] = "postgresql+psycopg://unused:unused@127.0.0.1:1/decoy"
     try:
@@ -110,3 +110,17 @@ def test_seed_is_repeatable(
         )
     engine.dispose()
     assert seed_count == 1
+
+
+@pytest.mark.usefixtures("incident_repository")
+@pytest.mark.integration
+def test_alembic_cli_uses_database_url_over_test_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", os.environ["OPSPILOT_TEST_DATABASE_URL"])
+    monkeypatch.setenv(
+        "OPSPILOT_TEST_DATABASE_URL",
+        "postgresql+psycopg://unused:unused@127.0.0.1:1/decoy",
+    )
+
+    command.upgrade(Config("alembic.ini"), "head")

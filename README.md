@@ -26,7 +26,7 @@ uv run --locked alembic upgrade head
 uv run --locked python -m opspilot.infrastructure.persistence.seed
 ```
 
-For integration tests, `make integration` requires the explicit test URL. It recreates the dedicated service with temporary storage, checks that the database is empty before applying migrations, and removes the service and its data afterward. Migrations honor `OPSPILOT_TEST_DATABASE_URL` even if `DATABASE_URL` is exported:
+For integration tests, `make integration` requires the explicit test URL. It uses a separate Compose project, recreates the test service with temporary storage, checks that the database is empty before applying migrations, and removes the service, data, and project network afterward. Test migrations use the URL explicitly supplied by the integration fixture; normal Alembic commands continue to use `DATABASE_URL`:
 
 ```sh
 OPSPILOT_TEST_DATABASE_URL=postgresql+psycopg://opspilot:opspilot@localhost:55432/opspilot_test make integration
