@@ -38,7 +38,7 @@ I01 provides an authenticated, scope-filtered incident API. The next three track
 - Version 20 development cases and 30 frozen test cases using synthetic or explicitly redistributable material. Cover answerable, insufficient-evidence, and conflicting-evidence cases; keep expected labels outside model input and split by source/incident family.
 - Freeze the protocol before the test run. For each case, compare baseline and RAG using the same provider, model, prompt constraints, and generation parameters; retrieval context is the only intended difference.
 - Primary metric: blinded human binary report correctness. A case passes when the report follows the reference facts without unsupported conclusions and handles expected abstention correctly.
-- Minimum target: RAG improves the test-set pass rate by at least 10 percentage points, with abstention no worse than baseline. Report paired per-case differences and a confidence interval; treat 30 cases as a limited project benchmark, not enterprise validation.
+- Minimum target: RAG improves the test-set pass rate by at least 10 percentage points, with both abstention precision and abstention recall no lower than baseline. Report paired per-case differences and a confidence interval; treat 30 cases as a limited project benchmark, not enterprise validation.
 - Secondary metrics: Recall@5; citation validity (all emitted references resolve); abstention precision/recall; tokens, latency, actual/estimated cost, and failures. No LLM judge is the primary scorer.
 - The manifest records dataset/protocol version, commit, provider/model, prompt, corpus/retrieval configuration, metrics, usage, cost, latency, failures, and limitations. Do not create result artifacts from unexecuted or fabricated runs.
 
