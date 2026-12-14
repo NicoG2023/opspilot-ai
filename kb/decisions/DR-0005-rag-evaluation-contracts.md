@@ -14,9 +14,10 @@ I01 provides an authenticated, scope-filtered incident API. The next three track
 
 - Use the direct OpenAI API with the pinned generation model `gpt-6-luna` and embedding model `text-embedding-3-small`.
 - Do not add runtime provider/model selection, automatic fallbacks, or silent model upgrades. Changing either model or provider requires explicit project-owner authorization and a new/superseding Decision Record.
+- Disable automatic SDK retries for generation requests (`max_retries=0`). Surface sanitized failures and do not repeat a possibly billed request.
 - Tests and CI use deterministic fakes and remain offline. Development does not make paid requests by default.
 - Reuse stored embeddings when content hash, embedding model, dimensions, and chunking configuration match.
-- Keep the initial real-evaluation target below USD 1. Before any paid call, provide the owner a cost estimate including embedding, both report modes, bounded retries, and margin. This decision does not authorize spending; wait for explicit approval of that estimate.
+- Keep the initial real-evaluation target below USD 1. Before any paid call, provide the owner a cost estimate including embedding, both report modes, and a safety margin. This decision does not authorize spending; wait for explicit approval of that estimate.
 
 ### Report API and data contract
 
