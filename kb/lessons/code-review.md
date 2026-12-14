@@ -23,4 +23,4 @@ Do not edit code or post review comments during triage. Show the ledger for a hu
 
 ## Source
 
-- [Agentic Engineering 101, Module 7: Agents review agents](https://github.com/theam/agentic-engineering-101/blob/bb4ee65c85067a6c7c05bef90f82ddf3dab50c1b/content/es/07-agents-review-agents/README.md), reviewed 2026-12-14.
+- [Agentic Engineering 101, Module 7: Agents review agents](https://github.com/theam/agentic-engineering-101/blob/bb4ee65c85067a6c7c05bef90f82ddf3dab50c1b/content/es/07-agents-review-agents/README.md), reviewed 2026-12-13.
