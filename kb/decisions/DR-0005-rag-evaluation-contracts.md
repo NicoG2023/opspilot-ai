@@ -22,7 +22,7 @@ I01 provides an authenticated, scope-filtered incident API. The next three track
 
 - Endpoint: `POST /api/v1/incidents/{incident_id}/reports`.
 - Request: `{"strategy": "baseline" | "rag"}`.
-- Response `IncidentReport`: `summary`, `hypotheses`, `missing_information`, `recommended_steps`, and `limitations`.
+- Response `IncidentReport`: `summary`, `hypotheses`, `abstained`, `missing_information`, `recommended_steps`, and `limitations`. `abstained` is an explicit boolean; evaluation must not infer abstention from free-text limitations.
 - Each hypothesis has a statement and zero or more evidence references. A reference is `{source_id, version, locator}`. Baseline receives no retrieved evidence and returns no references. RAG references must resolve to evidence actually returned by the scoped retriever.
 - Reports are not persisted as investigation runs in this increment. The route reuses the existing bearer authentication and scope-filtered incident lookup. Cross-scope incidents remain indistinguishable from missing incidents.
 - Incident text, documents, and model output are untrusted data. Scope filtering and citation validation run in deterministic code.
