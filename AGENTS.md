@@ -28,6 +28,9 @@ See the mission and blueprint for product goals, scope, and design details.
 - `Makefile` — local verification and formatting commands.
 - `src/opspilot/` — importable Python package.
 - `src/opspilot/application/incidents.py` — shared incident record and repository contract.
+- `src/opspilot/infrastructure/persistence/` — SQLAlchemy incident model, repository, and seed command.
+- `migrations/` and `alembic.ini` — versioned PostgreSQL schema.
+- `compose.yaml` — persistent development database and disposable integration database.
 - `tests/` — automated tests.
 - `AGENTS.md` — permanent agent working instructions.
 Update this map as files are added; distinguish existing files from planned structure.
