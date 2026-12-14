@@ -10,7 +10,7 @@ from opspilot.infrastructure.persistence.incidents import SqlAlchemyIncidentRepo
 
 
 @pytest.fixture(scope="session")
-def incident_repository() -> Iterator[SqlAlchemyIncidentRepository]:
+def integration_database_url() -> str:
     database_url = os.environ.get("OPSPILOT_TEST_DATABASE_URL")
     if not database_url:
         pytest.fail(
@@ -48,4 +48,19 @@ def incident_repository() -> Iterator[SqlAlchemyIncidentRepository]:
             os.environ.pop("DATABASE_URL")
         else:
             os.environ["DATABASE_URL"] = old_database_url
-    yield SqlAlchemyIncidentRepository(database_url)
+    return database_url
+
+
+@pytest.fixture
+def incident_repository(
+    integration_database_url: str,
+) -> Iterator[SqlAlchemyIncidentRepository]:
+    engine = create_engine(integration_database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE TABLE incidents"))
+        yield SqlAlchemyIncidentRepository(integration_database_url)
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE TABLE incidents"))
+        engine.dispose()

@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.base import RequestResponseEndpoint
 
 from opspilot.application.incidents import IncidentRecord, IncidentRepository
@@ -26,6 +26,13 @@ class IncidentCreate(BaseModel):
     service: str = Field(min_length=1, max_length=200)
     environment: str = Field(min_length=1, max_length=100)
     severity: str = Field(min_length=1, max_length=50)
+
+    @field_validator("title", "description", "service", "environment", "severity")
+    @classmethod
+    def reject_whitespace_only(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
 
 
 class IncidentResponse(BaseModel):

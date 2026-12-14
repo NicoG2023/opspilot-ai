@@ -50,3 +50,18 @@ def test_incident_api_creates_and_retrieves_from_postgres(
             assert client.get("/health/ready").status_code == 200
     finally:
         engine.dispose()
+
+
+@pytest.mark.integration
+def test_api_integration_database_is_clean_between_tests(
+    incident_repository: SqlAlchemyIncidentRepository,
+) -> None:
+    engine = create_engine(os.environ["OPSPILOT_TEST_DATABASE_URL"])
+    try:
+        with engine.connect() as connection:
+            count = connection.execute(
+                text("SELECT count(*) FROM incidents")
+            ).scalar_one()
+        assert count == 0
+    finally:
+        engine.dispose()

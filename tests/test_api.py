@@ -177,6 +177,30 @@ def test_invalid_input_is_rejected(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "field", ["title", "description", "service", "environment", "severity"]
+)
+def test_whitespace_only_required_fields_are_rejected(
+    client: TestClient, field: str
+) -> None:
+    payload = {
+        "title": "Checkout unavailable",
+        "description": "The checkout service returns 503.",
+        "service": "checkout",
+        "environment": "staging",
+        "severity": "high",
+    }
+    payload[field] = " \t "
+
+    response = client.post(
+        "/api/v1/incidents",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        json=payload,
+    )
+
+    assert response.status_code == 422
+
+
 def test_missing_or_cross_scope_incidents_are_not_found(
     client: TestClient, repository: FakeRepository
 ) -> None:
