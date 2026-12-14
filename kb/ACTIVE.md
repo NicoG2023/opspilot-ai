@@ -1,22 +1,22 @@
 # ACTIVE.md
 
 ## Current objective
-I01 backend and local data foundation are complete on `main`; proceed to I02, the direct LLM baseline.
+Complete the paired, reproducible baseline-versus-RAG evaluation on authorized/synthetic incident cases. GPT-6 Luna and text-embedding-3-small are pinned; any provider/model change needs explicit owner authorization.
 
 ## Next step
-Plan I02 from the current blueprint and decide its implementation tracks.
+Run implementation tracks A, B, and C concurrently from the shared contract commit. Merge A first, then B and C, then start dependent integration D. Keep development and CI offline. Before any paid request, present an estimate and wait for explicit approval; target total spend below USD 1.
 
 ## Active tracks
-No active tracks.
+- A — [#11 baseline incident reports](https://github.com/NicoG2023/opspilot-ai/issues/11); owns API/report contract and OpenAI generation adapter. Worktree: `/tmp/opspilot-ai-a`.
+- B — [#12 local authorized-document ingestion and scoped retrieval](https://github.com/NicoG2023/opspilot-ai/issues/12); owns document persistence, pgvector/full-text retrieval, and retrieval tests. Worktree: `/tmp/opspilot-ai-b`.
+- C — [#13 paired evaluation dataset, metrics, and protocol](https://github.com/NicoG2023/opspilot-ai/issues/13); owns `datasets/evaluation/` and `evaluations/`. Worktree: `/tmp/opspilot-ai-c`.
+- D — [#14 cited RAG report integration and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14); queued on A, B, C and explicit approval of the pre-run cost estimate.
+
+## Shared contract
+- [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate.
+- [Mission](mission/CHALLENGE.md) and [DR-0001](decisions/DR-0001-rag-evaluation-first.md) remain canonical for the product goal.
 
 ## References
-- [AGENTS.md](../AGENTS.md) — permanent agent instructions.
-- [Mission](mission/CHALLENGE.md) — purpose, success criteria, and boundaries.
-- [Project blueprint](../docs/PROJECT_BLUEPRINT.md) — proposed design and roadmap.
-- [I01 backend and local data foundation](../docs/PROJECT_BLUEPRINT.md#i01--python-y-backend-foundation) — OP-101 through OP-104.
-- [Verification strategy](../docs/PROJECT_BLUEPRINT.md#14-estrategia-de-pruebas-y-ci) — product test and CI gate.
-- [Incident application contract](../src/opspilot/application/incidents.py) — shared incident record and repository interface for I01 tracks.
-- [DR-0001](decisions/DR-0001-rag-evaluation-first.md) — RAG evaluation as the primary success criterion.
-- [DR-0002](decisions/DR-0002-context-source-of-truth.md) — project context sources and authority.
-- [DR-0003](decisions/DR-0003-python-bootstrap-and-harness.md) — accepted Python bootstrap and verification harness choices.
-- [DR-0004](decisions/DR-0004-apache-2-license.md) — Apache 2.0 for project code; third-party materials retain their own terms.
+- [AGENTS.md](../AGENTS.md) — permanent working and verification rules.
+- [Project blueprint](../docs/PROJECT_BLUEPRINT.md) — proposed product scope and roadmap.
+- [Incident application contract](../src/opspilot/application/incidents.py) — I01 incident repository contract.
