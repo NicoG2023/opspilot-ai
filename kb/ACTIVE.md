@@ -4,13 +4,13 @@
 Implement I01 backend and local data foundation. The shared incident contract and permanent red/green verification rules are published in `main`.
 
 ## Next step
-PR #10 has owner dispositions for its review comments and fixes for R1/R2. Rebase on the current `main`, run the new integration harness, then request external DeepSeek re-review. Await owner authorization before integration.
+PR #10 is rebased onto `main` at `cc39e2e`; `make check`, `make integration`, and `make integration-isolation` pass. Ready for external DeepSeek re-review. Await owner authorization before integration.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend follow-ups | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [integration isolation #8](https://github.com/NicoG2023/opspilot-ai/issues/8) | [PR #10](https://github.com/NicoG2023/opspilot-ai/pull/10) | #6 ledger: R1 accepted with per-test DB cleanup, R2 fixed with whitespace validation, R3 discarded. The `main` harness and external DeepSeek re-review are pending. #8 is implemented in PR #9. | Complete checks under the updated harness and request external re-review; await owner authorization before integration. |
+| I01 backend follow-ups | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [integration isolation #8](https://github.com/NicoG2023/opspilot-ai/issues/8) | [PR #10](https://github.com/NicoG2023/opspilot-ai/pull/10) | #6 ledger: R1 accepted with per-test DB cleanup, R2 fixed with whitespace validation, R3 discarded. The updated `main` harness passes. #8 is implemented in PR #9. | External DeepSeek re-review, then owner authorization before integration. |
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
