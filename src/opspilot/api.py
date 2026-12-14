@@ -1,0 +1,157 @@
+"""HTTP API for scoped incident access."""
+
+import logging
+import re
+import secrets
+from collections.abc import Callable
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
+from starlette.middleware.base import RequestResponseEndpoint
+
+from opspilot.application.incidents import IncidentRecord, IncidentRepository
+
+logger = logging.getLogger(__name__)
+_CORRELATION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")
+
+
+class IncidentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=10_000)
+    service: str = Field(min_length=1, max_length=200)
+    environment: str = Field(min_length=1, max_length=100)
+    severity: str = Field(min_length=1, max_length=50)
+
+
+class IncidentResponse(BaseModel):
+    id: UUID
+    title: str
+    description: str
+    service: str
+    environment: str
+    severity: str
+    created_at: datetime
+
+    @classmethod
+    def from_record(cls, record: IncidentRecord) -> IncidentResponse:
+        return cls(
+            id=record.id,
+            title=record.title,
+            description=record.description,
+            service=record.service,
+            environment=record.environment,
+            severity=record.severity,
+            created_at=record.created_at,
+        )
+
+
+def create_app(
+    repository: IncidentRepository,
+    *,
+    bearer_token: str,
+    scope_id: str,
+    database_ready: Callable[[], bool],
+) -> FastAPI:
+    """Build the API around an injected repository and fixed local principal."""
+    if not bearer_token or not scope_id:
+        raise ValueError("bearer_token and scope_id must be configured")
+
+    app = FastAPI()
+    auth = HTTPBearer(auto_error=False)
+
+    @app.middleware("http")
+    async def correlate_requests(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        supplied = request.headers.get("X-Correlation-ID", "")
+        correlation_id = (
+            supplied if _CORRELATION_ID.fullmatch(supplied) else str(uuid4())
+        )
+        request.state.correlation_id = correlation_id
+        response = await call_next(request)
+        response.headers["X-Correlation-ID"] = correlation_id
+        logger.info(
+            "request completed correlation_id=%s method=%s path=%s status=%s",
+            correlation_id,
+            request.method,
+            request.url.path,
+            response.status_code,
+        )
+        return response
+
+    @app.exception_handler(Exception)
+    async def internal_error(request: Request, exc: Exception) -> JSONResponse:
+        correlation_id = request.state.correlation_id
+        logger.error(
+            "request failed correlation_id=%s error_type=%s",
+            correlation_id,
+            type(exc).__name__,
+        )
+        return JSONResponse(
+            {"detail": "Internal Server Error"},
+            status_code=500,
+            headers={"X-Correlation-ID": correlation_id},
+        )
+
+    def authenticated_scope(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(auth)],
+    ) -> str:
+        if credentials is None or not secrets.compare_digest(
+            credentials.credentials.encode(), bearer_token.encode()
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or missing bearer token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return scope_id
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health/ready")
+    def readiness(request: Request) -> JSONResponse:
+        try:
+            ready = database_ready()
+        except Exception as exc:  # noqa: BLE001
+            # Driver-specific connection failures must all fail readiness closed.
+            logger.warning(
+                "database readiness check failed correlation_id=%s error_type=%s",
+                request.state.correlation_id,
+                type(exc).__name__,
+            )
+            ready = False
+        return JSONResponse(
+            {"status": "ready" if ready else "not_ready"},
+            status_code=200 if ready else 503,
+        )
+
+    @app.post("/api/v1/incidents", response_model=IncidentResponse, status_code=201)
+    def create_incident(
+        incident: IncidentCreate,
+        authenticated_scope_id: str = Depends(authenticated_scope),
+    ) -> IncidentResponse:
+        record = repository.create_incident(
+            **incident.model_dump(), scope_id=authenticated_scope_id
+        )
+        return IncidentResponse.from_record(record)
+
+    @app.get("/api/v1/incidents/{incident_id}", response_model=IncidentResponse)
+    def get_incident(
+        incident_id: UUID,
+        authenticated_scope_id: str = Depends(authenticated_scope),
+    ) -> IncidentResponse:
+        record = repository.get_incident(
+            incident_id=incident_id, scope_id=authenticated_scope_id
+        )
+        if record is None:
+            raise HTTPException(status_code=404, detail="Incident not found")
+        return IncidentResponse.from_record(record)
+
+    return app

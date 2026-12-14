@@ -1,59 +1,16 @@
 import os
-from collections.abc import Iterator
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select
 
 from opspilot.infrastructure.persistence.incidents import SqlAlchemyIncidentRepository
 from opspilot.infrastructure.persistence.models import Incident
 from opspilot.infrastructure.persistence.seed import SEED_ID
 from opspilot.infrastructure.persistence.seed import main as seed_database
-
-
-@pytest.fixture(scope="module")
-def incident_repository() -> Iterator[SqlAlchemyIncidentRepository]:
-    database_url = os.environ.get("OPSPILOT_TEST_DATABASE_URL")
-    if not database_url:
-        pytest.fail(
-            "OPSPILOT_TEST_DATABASE_URL is required; start the disposable "
-            "Compose test-db service and set its URL"
-        )
-
-    engine = create_engine(database_url)
-    with engine.connect() as connection:
-        tables = (
-            connection.execute(
-                text(
-                    "SELECT tablename FROM pg_tables "
-                    "WHERE schemaname = 'public' ORDER BY tablename"
-                )
-            )
-            .scalars()
-            .all()
-        )
-    engine.dispose()
-    if tables:
-        pytest.fail(
-            "OPSPILOT_TEST_DATABASE_URL must point to a fresh empty database; "
-            f"found tables: {', '.join(tables)}"
-        )
-
-    config = Config("alembic.ini")
-    config.attributes["database_url"] = database_url
-    old_database_url = os.environ.get("DATABASE_URL")
-    os.environ["DATABASE_URL"] = "postgresql+psycopg://unused:unused@127.0.0.1:1/decoy"
-    try:
-        command.upgrade(config, "head")
-    finally:
-        if old_database_url is None:
-            os.environ.pop("DATABASE_URL")
-        else:
-            os.environ["DATABASE_URL"] = old_database_url
-    yield SqlAlchemyIncidentRepository(database_url)
 
 
 @pytest.mark.integration
