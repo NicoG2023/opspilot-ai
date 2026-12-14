@@ -1,4 +1,4 @@
-.PHONY: check format integration
+.PHONY: check format integration integration-isolation
 
 check:
 	uv sync --locked
@@ -9,10 +9,17 @@ check:
 	uv build
 
 integration:
-	@test -n "$$OPSPILOT_TEST_DATABASE_URL" || { echo "OPSPILOT_TEST_DATABASE_URL is required" >&2; exit 1; }
-	@trap 'docker compose --project-name opspilot-integration --profile integration down --volumes --remove-orphans' EXIT; \
-		docker compose --project-name opspilot-integration --profile integration up --detach --wait --force-recreate test-db && \
-		uv run --locked pytest -m integration
+	@set -eu; \
+		project=opspilot-integration-$$$$; \
+		trap 'docker compose --project-name "$$project" --profile integration down --volumes --remove-orphans' EXIT; \
+		printf 'Integration project: %s\n' "$$project"; \
+		docker compose --project-name "$$project" --profile integration up --detach --wait test-db; \
+		endpoint=$$(docker compose --project-name "$$project" --profile integration port test-db 5432); \
+		port=$${endpoint##*:}; \
+		OPSPILOT_TEST_DATABASE_URL="postgresql+psycopg://opspilot:opspilot@127.0.0.1:$$port/opspilot_test" uv run --locked pytest -m integration
+
+integration-isolation:
+	uv run --locked python scripts/check_integration_isolation.py
 
 format:
 	uv run --locked ruff format .
