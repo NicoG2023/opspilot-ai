@@ -1,0 +1,35 @@
+{
+  "dataset_version": "0.1.0",
+  "file": "cases.jsonl",
+  "case_count": 50,
+  "splits": {
+    "dev": 20,
+    "test": 30
+  },
+  "license": "Apache-2.0",
+  "provenance": "Project-authored synthetic incident scenarios and reference labels; no third-party documents or private data.",
+  "corpus_references": [
+    {
+      "source_id": "synthetic-runbook-payments-v1",
+      "version": "1",
+      "locators": [
+        "Database connection pool exhaustion",
+        "Deployment readiness checks",
+        "Dependency outage"
+      ],
+      "note": "Synthetic source identifiers reserved for the paired retrieval benchmark."
+    }
+  ],
+  "case_families": {
+    "dev": ["dev-database-pool", "dev-deployment-readiness"],
+    "test": [
+      "test-dependency-timeout",
+      "test-insufficient-evidence",
+      "test-conflicting-signals"
+    ]
+  },
+  "limitations": [
+    "The test split has 30 synthetic cases and does not establish enterprise generalization.",
+    "Scenario families are separated across splits; the same synthetic corpus is available to both strategies because corpus retrieval is the treatment under study."
+  ]
+}

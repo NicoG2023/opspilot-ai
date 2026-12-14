@@ -1,0 +1,60 @@
+{
+  "protocol_version": "0.1.0",
+  "dataset_version": "0.1.0",
+  "provider": "openai",
+  "model": "gpt-6-luna",
+  "embedding_model": "text-embedding-3-small",
+  "strategies": ["baseline", "rag"],
+  "controlled_variables": [
+    "provider",
+    "generation_model",
+    "prompt_constraints",
+    "generation_parameters",
+    "incident_input",
+    "report_schema"
+  ],
+  "treatment": "retrieved evidence context only",
+  "primary_metric": {
+    "name": "blinded_human_report_correctness",
+    "type": "binary_case_pass_rate",
+    "minimum_rag_improvement": 0.1,
+    "pass_rule": "The report follows reference facts, makes no unsupported conclusion, and handles expected abstention correctly.",
+    "abstention_gate": "RAG abstention precision and recall must both be no worse than baseline."
+  },
+  "secondary_metrics": [
+    "retrieval_recall_at_5",
+    "citation_validity",
+    "abstention_precision",
+    "abstention_recall",
+    "tokens_per_strategy",
+    "latency_p50_ms",
+    "latency_p95_ms",
+    "cost_usd",
+    "failure_count"
+  ],
+  "uncertainty": {
+    "method": "paired bootstrap percentile interval",
+    "confidence": 0.95,
+    "replicates": 2000,
+    "seed": 0
+  },
+  "report_metrics_by_split": true,
+  "human_review": {
+    "primary_scorer": "blinded human reviewer",
+    "llm_judge_primary": false,
+    "review_fields": ["review_id", "incident", "report"],
+    "scoring_key_file": "human-review-key.json",
+    "do_not_share_scoring_key_with_reviewer": true
+  },
+  "real_run_gate": {
+    "offline_default": true,
+    "calls_allowed_without_owner_approval": false,
+    "spend_target_usd": 0.99,
+    "estimate_must_include": [
+      "both report modes",
+      "one-time embeddings after cache reuse",
+      "zero automatic retries",
+      "safety margin"
+    ]
+  }
+}
