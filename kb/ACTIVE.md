@@ -13,7 +13,7 @@ Complete honest retrospective verification reports for both existing worktrees. 
 | I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Implementations and tests are present in both worktrees; isolated snapshots pass `make check`, and #5 `make integration` passes. Revert checks fail without production modules; original red/green chronology is unverified. | Record evidence without claiming missed red phases; preserve changes, then merge #5 before #6. |
 
 ## Blockers
-- Both worktrees contain uncommitted changes and are one main commit behind; retain their work while incorporating the new verification rule before PR integration.
+- Both worktrees contain uncommitted changes and predate the published verification updates; retain their work while syncing from main before PR integration.
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
