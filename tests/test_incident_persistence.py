@@ -123,4 +123,9 @@ def test_alembic_cli_uses_database_url_over_test_url(
         "postgresql+psycopg://unused:unused@127.0.0.1:1/decoy",
     )
 
-    command.upgrade(Config("alembic.ini"), "head")
+    config = Config("alembic.ini")
+    config.set_main_option(
+        "sqlalchemy.url",
+        "postgresql+psycopg://unused:unused@127.0.0.1:1/ini-decoy",
+    )
+    command.upgrade(config, "head")
