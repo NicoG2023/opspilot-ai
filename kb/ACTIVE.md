@@ -4,13 +4,13 @@
 Implement I01 backend and local data foundation. The shared incident contract and permanent red/green verification rules are published in `main`.
 
 ## Next step
-Complete honest retrospective verification reports for both existing worktrees. Integrate persistence #5 first; then update and integrate API #6.
+Sync the preserved worktrees from `main`, then integrate persistence #5 before API #6.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Implementations and tests are present in both worktrees; isolated snapshots pass `make check`, and #5 `make integration` passes. Revert checks fail without production modules; original red/green chronology is unverified. | Record evidence without claiming missed red phases; preserve changes, then merge #5 before #6. |
+| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Retrospective behavioral checks pass: an incorrect API scope fails its configured-scope assertion; removing persistence scope filtering fails the cross-scope read assertion. Restored implementations pass API (12) and integration (2) tests. Original red/green chronology remains unverified. | Preserve changes, sync from main, then integrate #5 before #6. |
 
 ## Blockers
 - Both worktrees contain uncommitted changes and predate the published verification updates; retain their work while syncing from main before PR integration.
