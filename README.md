@@ -26,12 +26,10 @@ uv run --locked alembic upgrade head
 uv run --locked python -m opspilot.infrastructure.persistence.seed
 ```
 
-For integration tests, start the separate disposable service. It has no persistent volume; migrations run against it from the test suite. `make integration` requires the explicit test URL and never reads `DATABASE_URL`:
+For integration tests, `make integration` requires the explicit test URL. It recreates the dedicated service with temporary storage, checks that the database is empty before applying migrations, and removes the service and its data afterward. Migrations honor `OPSPILOT_TEST_DATABASE_URL` even if `DATABASE_URL` is exported:
 
 ```sh
-docker compose --profile integration up --detach --wait test-db
 OPSPILOT_TEST_DATABASE_URL=postgresql+psycopg://opspilot:opspilot@localhost:55432/opspilot_test make integration
-docker compose --profile integration down
 ```
 
 ## License

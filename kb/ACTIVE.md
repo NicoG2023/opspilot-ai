@@ -10,7 +10,7 @@ Prepare the synchronized OP-102 implementation for review, then integrate persis
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | [PR #7](https://github.com/NicoG2023/opspilot-ai/pull/7) (draft) | OP-102 is synchronized with main. A retrospective mutation check removing the scope predicate fails the cross-scope assertion; restoring it passes the integration test. Original test-first chronology is unverified. OP-101 remains in its worktree. | Review and integrate #5 before wiring and integrating API #6. |
+| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | [PR #7](https://github.com/NicoG2023/opspilot-ai/pull/7) (draft) | PR #7 resolves approved ledger findings F1–F4: test URL precedence, duplicate seed assertion, fresh disposable test DB, and UTC assertion. Retrospective mutation checks caught scope, duplicate seed, and naive timestamp regressions. Original test-first chronology remains unverified. OP-101 remains in its worktree. | Review and integrate #5 before wiring and integrating API #6. |
 
 ## Blockers
 - OP-101 still has uncommitted changes from before the latest verification updates; synchronize it from main before its integration.

@@ -6,7 +6,9 @@ from sqlalchemy import engine_from_config, pool
 from opspilot.infrastructure.persistence.models import Base
 
 config = context.config
-if database_url := os.environ.get("DATABASE_URL"):
+if database_url := (
+    os.environ.get("OPSPILOT_TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+):
     config.set_main_option("sqlalchemy.url", database_url)
 target_metadata = Base.metadata
 

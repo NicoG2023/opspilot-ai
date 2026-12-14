@@ -21,9 +21,6 @@ jobs:
         with:
           version: 0.13.14
       - run: make check
-      - run: docker compose --profile integration up --detach --wait test-db
       - run: make integration
         env:
           OPSPILOT_TEST_DATABASE_URL: postgresql+psycopg://opspilot:opspilot@localhost:55432/opspilot_test
-      - if: always()
-        run: docker compose --profile integration down
