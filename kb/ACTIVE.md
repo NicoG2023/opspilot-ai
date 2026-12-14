@@ -1,19 +1,19 @@
 # ACTIVE.md
 
 ## Current objective
-Prepare I01 implementation: backend and local data foundation. I00 closed at `5269fd9` after local acceptance and green CI; the shared incident contract is now defined in the package.
+Implement I01 backend and local data foundation. The shared incident contract and permanent red/green verification rules are published in `main`.
 
 ## Next step
-Start the API and persistence tracks in separate worktrees from updated `origin/main`. Merge persistence first, then update and merge the API track.
+Complete honest retrospective verification reports for both existing worktrees. Integrate persistence #5 first; then update and integrate API #6.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Contract published; both issues are open. No I01 implementation has started. | Implement persistence and API in parallel against the shared contract; merge #5 before #6. |
+| I01 backend and local data foundation | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [OP-102 #5](https://github.com/NicoG2023/opspilot-ai/issues/5) | — | Implementations and tests are present in both worktrees; isolated snapshots pass `make check`, and #5 `make integration` passes. Revert checks fail without production modules; original red/green chronology is unverified. | Record evidence without claiming missed red phases; preserve changes, then merge #5 before #6. |
 
 ## Blockers
-- None. The two tracks share a committed contract; the accepted dependency and lockfile overlap is documented in both issues.
+- Both worktrees contain uncommitted changes and are one main commit behind; retain their work while incorporating the new verification rule before PR integration.
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
