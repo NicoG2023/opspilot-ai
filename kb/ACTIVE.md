@@ -4,16 +4,16 @@
 Implement I01 backend and local data foundation. The shared incident contract and permanent red/green verification rules are published in `main`.
 
 ## Next step
-Sync the preserved OP-101 and integration-isolation worktrees from `main`, then continue both tracks in parallel.
+Sync the preserved OP-101 worktree from `main`, then continue the API track.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| I01 backend follow-ups | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [integration isolation #8](https://github.com/NicoG2023/opspilot-ai/issues/8) | — | OP-102 persistence is merged in PR #7. API implementation and integration-run isolation remain active. | Sync both preserved worktrees from `main`, then continue in parallel. |
+| OP-101 API | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6) | — | Persistence (#5/#7) and integration isolation (#8/#9) are delivered; API implementation remains active. | Sync the preserved worktree from `main`, then resume implementation. |
 
 ## Blockers
-- OP-101 #6 and issue #8 have preserved worktrees based on pre-merge history; retain their work while syncing from `main`.
+- OP-101 #6 has a preserved worktree based on pre-merge history; retain its changes while syncing from `main`.
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.
