@@ -85,3 +85,9 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - The diff is reviewed for unintended changes, and relevant documentation is updated.
 - Remaining risks and unverified behavior are stated.
 - The project owner reviews the changes and explicitly authorizes integration.
+
+## Verification
+- For behavior changes, use red/green TDD: add a focused test first, run it and capture the expected failure before implementing, then run the same test and capture the pass.
+- Before commit, prove the new tests fail when the production change is reverted while keeping the tests. Use an isolated checkout or a carefully scoped revert check; never risk unrelated or parallel worktree changes.
+- Verification only gets tighter. Do not skip, delete, or weaken tests or checks to get green; if a check seems wrong, stop and explain why.
+- Before saying "done", run `make check` and any task-specific gate such as `make integration`. Report commands and results as evidence, list checks not run and why, and never claim a red phase without its observed output.
