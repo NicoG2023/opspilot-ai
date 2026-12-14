@@ -4,7 +4,7 @@ OpsPilot AI is a project to help software engineers, SREs, and support teams inv
 
 The planned demo uses authorized documentation and synthetic incident data. Reports will include citations, hypotheses, missing information, and recommended diagnostic steps. The system is designed to assist human investigation; it will not autonomously change production systems.
 
-The HTTP API and investigation workflow are not implemented yet; the Python package and local PostgreSQL persistence foundation are in place. See [`docs/PROJECT_BLUEPRINT.md`](docs/PROJECT_BLUEPRINT.md) for the product specification and technical roadmap, and [`kb/mission/CHALLENGE.md`](kb/mission/CHALLENGE.md) for the mission, success criteria, and scope boundaries.
+The local HTTP API and PostgreSQL persistence foundation are implemented. The investigation workflow is still planned. See [`docs/PROJECT_BLUEPRINT.md`](docs/PROJECT_BLUEPRINT.md) for the product specification and technical roadmap, and [`kb/mission/CHALLENGE.md`](kb/mission/CHALLENGE.md) for the mission, success criteria, and scope boundaries.
 
 ## Development
 
@@ -24,6 +24,42 @@ Apply the schema and add the repeatable synthetic incident:
 export DATABASE_URL=postgresql+psycopg://opspilot:opspilot@localhost:5432/opspilot
 uv run --locked alembic upgrade head
 uv run --locked python -m opspilot.infrastructure.persistence.seed
+```
+
+### Local API
+
+Start PostgreSQL, apply the schema, configure the local bearer token and scope,
+then launch the API on loopback:
+
+```sh
+docker compose up --detach --wait db
+export DATABASE_URL=postgresql+psycopg://opspilot:opspilot@127.0.0.1:5432/opspilot
+uv run --locked alembic upgrade head
+export OPSPILOT_API_TOKEN=local-development-token
+export OPSPILOT_SCOPE_ID=local-operator
+uv run --locked uvicorn opspilot.server:app --host 127.0.0.1 --port 8000
+```
+
+The server requires all three environment variables. Check liveness at
+`http://127.0.0.1:8000/health` and database readiness at
+`http://127.0.0.1:8000/health/ready`. Send the configured token as a bearer
+token when creating or retrieving incidents.
+
+Create an incident and copy its `id` from the JSON response:
+
+```sh
+curl --include http://127.0.0.1:8000/api/v1/incidents \
+  --header "Authorization: Bearer $OPSPILOT_API_TOKEN" \
+  --header "Content-Type: application/json" \
+  --data '{"title":"Checkout unavailable","description":"The checkout service returns 503.","service":"checkout","environment":"staging","severity":"high"}'
+```
+
+Use that `id` to retrieve the incident:
+
+```sh
+export INCIDENT_ID='paste-id-from-create-response'
+curl --include "http://127.0.0.1:8000/api/v1/incidents/$INCIDENT_ID" \
+  --header "Authorization: Bearer $OPSPILOT_API_TOKEN"
 ```
 
 For integration tests, run `make integration`. It starts a disposable PostgreSQL service in an invocation-specific Compose project, assigns it an available loopback port, provides the generated `OPSPILOT_TEST_DATABASE_URL` to the test process, and cleans up that project's resources afterward. The integration fixture checks that the database is empty before applying migrations. Running the suite directly requires `OPSPILOT_TEST_DATABASE_URL` and fails closed without it; it never falls back to `DATABASE_URL`:

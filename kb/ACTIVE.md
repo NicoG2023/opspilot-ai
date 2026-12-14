@@ -4,16 +4,13 @@
 Implement I01 backend and local data foundation. The shared incident contract and permanent red/green verification rules are published in `main`.
 
 ## Next step
-Sync the preserved OP-101 worktree from `main`, then continue the API track.
+PR #10 completes issue #6 on `main` at `cc39e2e`: local ASGI entrypoint, documented startup and curl create/retrieve example, and real-process PostgreSQL smoke test are included. Review findings N1/N2/N3/F1 are addressed. `make check`, `make integration`, and `make integration-isolation` pass. Ready for external re-review; await owner authorization before integration.
 
 ## Active tracks
 
 | Track | Issue | Pull request | Status | Next gate |
 |---|---|---|---|---|
-| OP-101 API | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6) | — | Persistence (#5/#7) and integration isolation (#8/#9) are delivered; API implementation remains active. | Sync the preserved worktree from `main`, then resume implementation. |
-
-## Blockers
-- OP-101 #6 has a preserved worktree based on pre-merge history; retain its changes while syncing from `main`.
+| I01 backend follow-ups | [OP-101 #6](https://github.com/NicoG2023/opspilot-ai/issues/6); [integration isolation #8](https://github.com/NicoG2023/opspilot-ai/issues/8) | [PR #10](https://github.com/NicoG2023/opspilot-ai/pull/10) | #6 adds `opspilot.server:app`, locked Uvicorn, README startup and curl examples, and a disposable-database process smoke test. Original R1 was cross-track fixture ownership; R2 whitespace validation, N1 disposal, N2 standalone cleanup, N3 evidence, and F1 are addressed. #8 is implemented in PR #9. | External re-review, then owner authorization before integration. |
 
 ## References
 - [AGENTS.md](../AGENTS.md) — permanent agent instructions.

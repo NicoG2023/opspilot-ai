@@ -27,6 +27,7 @@ See the mission and blueprint for product goals, scope, and design details.
 - `.python-version` — Python version selected for local development and CI.
 - `Makefile` — local verification and formatting commands.
 - `src/opspilot/` — importable Python package.
+- `src/opspilot/api.py` — FastAPI app factory, scoped incident routes, health checks, and request correlation.
 - `src/opspilot/application/incidents.py` — shared incident record and repository contract.
 - `src/opspilot/infrastructure/persistence/` — SQLAlchemy incident model, repository, and seed command.
 - `migrations/` and `alembic.ini` — versioned PostgreSQL schema.

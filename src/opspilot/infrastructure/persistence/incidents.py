@@ -2,7 +2,7 @@
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
 from opspilot.application.incidents import IncidentRecord, IncidentRepository
@@ -27,6 +27,13 @@ class SqlAlchemyIncidentRepository(IncidentRepository):
 
     def __init__(self, database_url: str) -> None:
         self._engine = create_engine(database_url)
+
+    def dispose(self) -> None:
+        self._engine.dispose()
+
+    def is_ready(self) -> bool:
+        with self._engine.connect() as connection:
+            return bool(connection.execute(text("SELECT 1")).scalar_one() == 1)
 
     def create_incident(
         self,
