@@ -6,6 +6,14 @@ Review in a fresh context, separate from the implementation session. Start from 
 
 Review the shape of every diff: files, dependencies, configuration, and tests added, removed, or rewritten. Read migrations, authorization, data isolation, and irreversible operations line by line. For other code, follow changed behavior into its callers and tests. Treat reviewer comments as claims; verify them against the code and run a focused check when useful. Report findings with a concrete failing scenario and evidence, not speculation or style preferences. An empty review is valid.
 
+## PR states and merge gate
+
+- **Implementation complete:** the acceptance criteria are implemented and checks have evidence. The implementer has critically reviewed the diff. This is not independent review.
+- **Ready for review:** the PR contains the complete proposed change, self-review and required checks are current, and an independent review is requested. It is not ready to merge.
+- **Ready to merge:** an independent reviewer in a fresh context has reviewed the proposed integration snapshot. Record the PR head and base commits reviewed. No finding is unresolved: P0/P1 findings are fixed and re-reviewed; every other finding has an explicit final disposition, and no `ASK` remains. The owner then authorizes integration.
+
+Before merging, confirm the PR head and base still match the reviewed snapshot. If either moved, or conflict resolution changes technical content in the resulting merge tree, review the changed integration diff before merging. Any technical change after review needs a focused independent review of that change and its regression risk; repeat the full review only when its scope or shared assumptions changed. A change only to commit metadata with identical content does not invalidate the review.
+
 ## Triage
 
 Keep one ledger row per finding:

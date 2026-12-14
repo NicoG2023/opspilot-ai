@@ -53,7 +53,8 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 ## Code Review Rules
 - Compare the full diff with the issue, contracts, decisions, and current code; inspect high-risk changes line by line.
 - Report actionable findings with priority, `file:line`, a failing scenario, and evidence. An empty review is valid.
-- Triage with `FIX_NOW`, `DEFER_TO_ISSUE`, or `DISCARD`; use `ASK` when uncertain. Follow [the code-review lesson](kb/lessons/code-review.md), and do not edit during triage.
+- Triage with `FIX_NOW`, `DEFER_TO_ISSUE`, or `DISCARD`; use `ASK` when uncertain, and do not edit during triage.
+- Self-review is not independent review. A functional PR is merge-ready only after independent review of the final integration snapshot and disposition of all findings. Follow [the code-review lesson](kb/lessons/code-review.md).
 
 ## Working conventions
 - Inspect Git status first and preserve unrelated changes.
