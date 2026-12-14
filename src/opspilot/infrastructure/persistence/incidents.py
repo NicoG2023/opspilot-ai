@@ -28,6 +28,9 @@ class SqlAlchemyIncidentRepository(IncidentRepository):
     def __init__(self, database_url: str) -> None:
         self._engine = create_engine(database_url)
 
+    def dispose(self) -> None:
+        self._engine.dispose()
+
     def create_incident(
         self,
         *,

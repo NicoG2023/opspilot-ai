@@ -1,4 +1,5 @@
 import os
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
@@ -53,9 +54,20 @@ def test_incident_api_creates_and_retrieves_from_postgres(
 
 
 @pytest.mark.integration
-def test_api_integration_database_is_clean_between_tests(
+def test_incident_cleanup_removes_rows(
     incident_repository: SqlAlchemyIncidentRepository,
+    clean_incidents: Callable[[], None],
 ) -> None:
+    incident_repository.create_incident(
+        title="Cleanup check",
+        description="The cleanup integration test inserts this row itself.",
+        service="test",
+        environment="test",
+        severity="low",
+        scope_id="integration-test",
+    )
+    clean_incidents()
+
     engine = create_engine(os.environ["OPSPILOT_TEST_DATABASE_URL"])
     try:
         with engine.connect() as connection:

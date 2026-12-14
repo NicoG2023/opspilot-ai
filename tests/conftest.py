@@ -1,5 +1,5 @@
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from alembic import command
@@ -52,15 +52,30 @@ def integration_database_url() -> str:
 
 
 @pytest.fixture
+def clean_incidents(integration_database_url: str) -> Iterator[Callable[[], None]]:
+    engine = create_engine(integration_database_url)
+
+    def clean() -> None:
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE TABLE incidents"))
+
+    try:
+        yield clean
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
 def incident_repository(
     integration_database_url: str,
+    clean_incidents: Callable[[], None],
 ) -> Iterator[SqlAlchemyIncidentRepository]:
-    engine = create_engine(integration_database_url)
+    clean_incidents()
+    repository = SqlAlchemyIncidentRepository(integration_database_url)
     try:
-        with engine.begin() as connection:
-            connection.execute(text("TRUNCATE TABLE incidents"))
-        yield SqlAlchemyIncidentRepository(integration_database_url)
+        yield repository
     finally:
-        with engine.begin() as connection:
-            connection.execute(text("TRUNCATE TABLE incidents"))
-        engine.dispose()
+        try:
+            clean_incidents()
+        finally:
+            repository.dispose()
