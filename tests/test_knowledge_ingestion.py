@@ -10,6 +10,7 @@ from opspilot.application.knowledge import (
     DocumentInput,
     IndexedChunk,
 )
+from opspilot.infrastructure.knowledge import chunking
 from opspilot.infrastructure.knowledge.chunking import chunk_document
 from opspilot.infrastructure.knowledge.embeddings import OpenAIEmbeddingProvider
 from opspilot.infrastructure.knowledge.ingestion import DocumentIngestor
@@ -327,11 +328,49 @@ def test_ingestion_rejects_unapproved_embedding_model_before_call() -> None:
     assert embedder.calls == []
 
 
-def test_plain_text_chunks_have_distinct_stable_line_ranges() -> None:
+def test_plain_text_chunks_share_the_full_document_locator() -> None:
     content = "\n".join(
         " ".join(f"word{line}-{word}" for word in range(50)) for line in range(1, 10)
     )
 
     chunks = chunk_document(content)
 
-    assert [chunk.locator for chunk in chunks] == ["lines:1-8", "lines:8-9"]
+    assert len(chunks) == 2
+    assert {chunk.locator for chunk in chunks} == {"lines:1-9"}
+
+
+def test_preamble_chunks_share_locator_separate_from_following_heading() -> None:
+    preamble = "\n".join(
+        " ".join(f"pre{line}-{word}" for word in range(160)) for line in range(1, 4)
+    )
+    body = "\n".join(
+        " ".join(f"body{line}-{word}" for word in range(160)) for line in range(5, 8)
+    )
+
+    chunks = chunk_document(f"{preamble}\n## Details\n{body}")
+
+    preamble_chunks = [chunk for chunk in chunks if "pre" in chunk.text]
+    heading_chunks = [chunk for chunk in chunks if "body" in chunk.text]
+    assert len(preamble_chunks) > 1
+    assert {chunk.locator for chunk in preamble_chunks} == {"lines:1-3"}
+    assert len(heading_chunks) > 1
+    assert {chunk.locator for chunk in heading_chunks} == {"lines:4-7"}
+
+
+def test_plain_text_locator_is_stable_across_chunk_size_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    content = "\n".join(
+        " ".join(f"word{line}-{word}" for word in range(80)) for line in range(1, 5)
+    )
+    monkeypatch.setattr(chunking, "_MAX_WORDS", 100)
+    monkeypatch.setattr(chunking, "_OVERLAP_WORDS", 10)
+    first_chunks = chunk_document(content)
+
+    monkeypatch.setattr(chunking, "_MAX_WORDS", 50)
+    monkeypatch.setattr(chunking, "_OVERLAP_WORDS", 5)
+    second_chunks = chunk_document(content)
+
+    assert len(first_chunks) != len(second_chunks)
+    assert {chunk.locator for chunk in first_chunks} == {"lines:1-4"}
+    assert {chunk.locator for chunk in second_chunks} == {"lines:1-4"}
