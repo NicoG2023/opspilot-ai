@@ -7,6 +7,7 @@ import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from statistics import mean
 from typing import Any, Literal, cast
@@ -22,6 +23,21 @@ PROTOCOL_PATH = Path(__file__).with_name("protocol.json")
 
 def _protocol() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(PROTOCOL_PATH.read_text()))
+
+
+@cache
+def _frozen_test_case_ids() -> frozenset[str]:
+    dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
+    manifest = cast(
+        dict[str, Any], json.loads((dataset_root / "manifest.json").read_text())
+    )
+    if manifest.get("dataset_version") != _protocol().get("dataset_version"):
+        raise ValueError("evaluation protocol and frozen dataset versions disagree")
+    cases = load_cases(dataset_root / "cases.jsonl")
+    test_ids = frozenset(case.case_id for case in cases if case.split == "test")
+    if len(test_ids) != 30 or manifest.get("splits", {}).get("test") != 30:
+        raise ValueError("frozen test split must contain exactly 30 cases")
+    return test_ids
 
 
 @dataclass(frozen=True)
@@ -414,9 +430,16 @@ def summarize(
     complete = bool(results) and all(
         result.baseline is not None and result.rag is not None for result in results
     )
+    frozen_test_ids = _frozen_test_case_ids()
+    frozen_test_complete = (
+        len(results) == len(frozen_test_ids)
+        and {result.case_id for result in results} == frozen_test_ids
+        and all(result.split == "test" for result in results)
+    )
     summary: dict[str, object] = {
         "case_count": len(results),
         "complete": complete,
+        "frozen_test_complete": frozen_test_complete,
         "failures": sum(len(result.failures) for result in results),
         "strategies": {},
     }
@@ -511,6 +534,7 @@ def summarize(
             "abstention_not_worse": abstention_not_worse,
             "target_met": _include_splits
             and complete
+            and frozen_test_complete
             and len(paired_results) == len(results)
             and paired_difference is not None
             and paired_difference >= 10

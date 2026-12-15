@@ -413,7 +413,8 @@ def test_summary_reports_abstention_and_paired_human_correctness() -> None:
     assert metrics["human_correctness"]["paired_difference_percentage_points"] == 50
     assert len(metrics["human_correctness"]["bootstrap_95_ci_percentage_points"]) == 2
     assert metrics["human_correctness"]["abstention_not_worse"] is True
-    assert metrics["human_correctness"]["target_met"] is True
+    assert metrics["human_correctness"]["target_met"] is False
+    assert metrics["frozen_test_complete"] is False
     assert metrics["by_split"]["test"]["strategies"]["baseline"]["abstention"] == {
         "precision": 0.5,
         "recall": 1.0,
@@ -421,6 +422,80 @@ def test_summary_reports_abstention_and_paired_human_correctness() -> None:
     }
     assert metrics["by_family"]["unknown"]["case_count"] == 2
     assert metrics["by_case_type"]["answerable"]["case_count"] == 2
+
+
+def test_only_complete_frozen_test_set_can_meet_human_correctness_target() -> None:
+    test_cases = [case for case in load_cases(CASES) if case.split == "test"]
+    results = [
+        PairResult(
+            case_id=case.case_id,
+            expected_abstention=case.expected_abstention,
+            relevant_evidence=case.relevant_evidence,
+            baseline=ModelOutput(
+                report={"abstained": case.expected_abstention, "hypotheses": []}
+            ),
+            rag=ModelOutput(
+                report={"abstained": case.expected_abstention, "hypotheses": []}
+            ),
+            split=case.split,
+            family=case.family,
+            case_type=case.case_type,
+            answerable=case.answerable,
+            reference_facts=case.reference_facts,
+        )
+        for case in test_cases
+    ]
+    scores = {
+        (result.case_id, strategy): strategy == "rag"
+        for result in results
+        for strategy in ("baseline", "rag")
+    }
+
+    full_test = summarize(results, scores)
+    dev_cases = [case for case in load_cases(CASES) if case.split == "dev"]
+    dev_results = [
+        PairResult(
+            case_id=case.case_id,
+            expected_abstention=case.expected_abstention,
+            relevant_evidence=case.relevant_evidence,
+            baseline=ModelOutput(
+                report={"abstained": case.expected_abstention, "hypotheses": []}
+            ),
+            rag=ModelOutput(
+                report={"abstained": case.expected_abstention, "hypotheses": []}
+            ),
+            split=case.split,
+            family=case.family,
+            case_type=case.case_type,
+            answerable=case.answerable,
+            reference_facts=case.reference_facts,
+        )
+        for case in dev_cases
+    ]
+    dev = summarize(
+        dev_results,
+        {
+            (result.case_id, strategy): strategy == "rag"
+            for result in dev_results
+            for strategy in ("baseline", "rag")
+        },
+    )
+    subset = summarize(
+        results[:1],
+        {
+            (results[0].case_id, strategy): strategy == "rag"
+            for strategy in ("baseline", "rag")
+        },
+    )
+
+    assert len(test_cases) == 30
+    assert full_test["frozen_test_complete"] is True
+    assert full_test["human_correctness"]["target_met"] is True
+    assert len(dev_results) == 20
+    assert dev["human_correctness"]["target_met"] is False
+    assert dev["frozen_test_complete"] is False
+    assert subset["human_correctness"]["target_met"] is False
+    assert subset["frozen_test_complete"] is False
 
 
 def test_summary_requires_complete_human_review() -> None:
