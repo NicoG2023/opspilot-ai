@@ -15,6 +15,14 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.base import RequestResponseEndpoint
 
 from opspilot.application.incidents import IncidentRecord, IncidentRepository
+from opspilot.application.reports import (
+    IncidentReport,
+    ReportGenerationError,
+    ReportGenerator,
+    ReportRequest,
+    ReportStrategy,
+    ReportStrategyUnavailable,
+)
 
 logger = logging.getLogger(__name__)
 _CORRELATION_ID = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")
@@ -63,12 +71,15 @@ def create_app(
     bearer_token: str,
     scope_id: str,
     database_ready: Callable[[], bool],
+    report_generator: ReportGenerator | None = None,
 ) -> FastAPI:
     """Build the API around an injected repository and fixed local principal."""
     if not bearer_token or not scope_id:
         raise ValueError("bearer_token and scope_id must be configured")
 
     app = FastAPI()
+    if report_generator is not None:
+        app.router.add_event_handler("shutdown", report_generator.close)
     auth = HTTPBearer(auto_error=False)
 
     @app.middleware("http")
@@ -160,5 +171,55 @@ def create_app(
         if record is None:
             raise HTTPException(status_code=404, detail="Incident not found")
         return IncidentResponse.from_record(record)
+
+    @app.post("/api/v1/incidents/{incident_id}/reports", response_model=IncidentReport)
+    def create_report(
+        incident_id: UUID,
+        report_request: ReportRequest,
+        request: Request,
+        response: Response,
+        authenticated_scope_id: str = Depends(authenticated_scope),
+    ) -> IncidentReport:
+        incident = repository.get_incident(
+            incident_id=incident_id, scope_id=authenticated_scope_id
+        )
+        if incident is None:
+            raise HTTPException(status_code=404, detail="Incident not found")
+        if report_generator is None:
+            raise HTTPException(status_code=503, detail="Report generation unavailable")
+
+        try:
+            result = report_generator.generate(
+                incident, strategy=report_request.strategy
+            )
+        except ReportStrategyUnavailable:
+            raise HTTPException(status_code=501, detail="Report strategy unavailable")
+        except ReportGenerationError as exc:
+            logger.warning(
+                "report generation failed correlation_id=%s error_type=%s",
+                request.state.correlation_id,
+                type(exc.__cause__ or exc).__name__,
+            )
+            raise HTTPException(status_code=502, detail="Report generation failed")
+
+        if report_request.strategy is ReportStrategy.BASELINE and any(
+            hypothesis.evidence for hypothesis in result.report.hypotheses
+        ):
+            raise HTTPException(status_code=502, detail="Report generation failed")
+        response.headers.update(
+            {
+                "X-OpsPilot-Provider": result.provider,
+                "X-OpsPilot-Model": result.model,
+                "X-OpsPilot-Prompt-Version": result.prompt_version,
+                "X-OpsPilot-Prompt-SHA256": result.prompt_sha256,
+                "X-OpsPilot-Reasoning-Effort": result.reasoning_effort,
+                "X-OpsPilot-Max-Output-Tokens": str(result.max_output_tokens),
+                "X-OpsPilot-Store": str(result.store).lower(),
+                "X-OpsPilot-Input-Tokens": str(result.input_tokens),
+                "X-OpsPilot-Output-Tokens": str(result.output_tokens),
+                "X-OpsPilot-Elapsed-Ms": str(result.elapsed_ms),
+            }
+        )
+        return result.report
 
     return app
