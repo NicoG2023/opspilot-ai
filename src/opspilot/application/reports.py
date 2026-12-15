@@ -8,6 +8,7 @@ from typing import Protocol
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from opspilot.application.incidents import IncidentRecord
+from opspilot.application.knowledge import EvidenceChunk
 
 
 class ReportStrategy(StrEnum):
@@ -92,6 +93,8 @@ class ReportGeneration:
     input_tokens: int
     output_tokens: int
     elapsed_ms: int
+    retrieved_evidence: tuple[EvidenceChunk, ...] = ()
+    embedding_tokens: int = 0
 
 
 class ReportGenerator(Protocol):

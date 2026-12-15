@@ -1,5 +1,6 @@
 """HTTP API for scoped incident access."""
 
+import json
 import logging
 import re
 import secrets
@@ -202,12 +203,33 @@ def create_app(
             )
             raise HTTPException(status_code=502, detail="Report generation failed")
 
-        if report_request.strategy is ReportStrategy.BASELINE and any(
-            hypothesis.evidence for hypothesis in result.report.hypotheses
+        retrieved = {
+            (item.source_id, item.version, item.locator)
+            for item in result.retrieved_evidence
+        }
+        if (
+            report_request.strategy is ReportStrategy.BASELINE
+            and result.retrieved_evidence
+        ) or any(
+            (reference.source_id, reference.version, reference.locator) not in retrieved
+            for hypothesis in result.report.hypotheses
+            for reference in hypothesis.evidence
         ):
             raise HTTPException(status_code=502, detail="Report generation failed")
         response.headers.update(
             {
+                "X-OpsPilot-Retrieved-Evidence": json.dumps(
+                    [
+                        {
+                            "source_id": item.source_id,
+                            "version": item.version,
+                            "locator": item.locator,
+                        }
+                        for item in result.retrieved_evidence
+                    ],
+                    separators=(",", ":"),
+                ),
+                "X-OpsPilot-Embedding-Tokens": str(result.embedding_tokens),
                 "X-OpsPilot-Provider": result.provider,
                 "X-OpsPilot-Model": result.model,
                 "X-OpsPilot-Prompt-Version": result.prompt_version,

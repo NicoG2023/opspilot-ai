@@ -41,9 +41,13 @@ class OpenAIEmbeddingProvider:
         self.last_usage_tokens = 0
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        vectors, _ = self.embed_with_usage(texts)
+        return vectors
+
+    def embed_with_usage(self, texts: Sequence[str]) -> tuple[list[list[float]], int]:
         if not texts:
             self.last_usage_tokens = 0
-            return []
+            return [], 0
         response = self._client.embeddings.create(model=self.model, input=list(texts))
         if len(response.data) != len(texts):
             raise ValueError("embedding provider returned an unexpected item count")
@@ -57,5 +61,6 @@ class OpenAIEmbeddingProvider:
             for vector in vectors
         ):
             raise ValueError("embedding provider returned an invalid vector")
-        self.last_usage_tokens = response.usage.total_tokens
-        return vectors
+        usage_tokens = response.usage.total_tokens
+        self.last_usage_tokens = usage_tokens
+        return vectors, usage_tokens

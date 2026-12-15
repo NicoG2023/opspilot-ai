@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -12,6 +13,8 @@ from pathlib import Path
 from statistics import mean
 from typing import Any, Literal, cast
 
+from opspilot.infrastructure.knowledge.chunking import CHUNKING_VERSION, chunk_document
+
 type Strategy = Literal["baseline", "rag"]
 type ExecutionMode = Literal["offline", "real"]
 type CostBasis = Literal["actual", "estimated"]
@@ -19,10 +22,58 @@ type CaseType = Literal["answerable", "insufficient", "conflicting"]
 type Reference = tuple[str, str, str]
 type IncidentInput = dict[str, str]
 PROTOCOL_PATH = Path(__file__).with_name("protocol.json")
+MODEL_INPUT_USD_PER_MILLION = 0.10
+MODEL_OUTPUT_USD_PER_MILLION = 0.50
+EMBEDDING_INPUT_USD_PER_MILLION = 0.02
+PRICING_CHECKED_AT = "2026-12-15"
+PRICING_SOURCE_URL = "https://developers.openai.com/api/docs/pricing"
 
 
 def _protocol() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(PROTOCOL_PATH.read_text()))
+
+
+def validate_evaluation_contract() -> frozenset[Reference]:
+    """Fail before generation if the frozen corpus and retrieval contract drift."""
+    protocol = _protocol()
+    dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
+    manifest = cast(
+        dict[str, Any], json.loads((dataset_root / "manifest.json").read_text())
+    )
+    corpus_ref = manifest["corpus_references"][0]
+    corpus_path = (
+        PROTOCOL_PATH.parent.parent / "datasets" / "corpus" / "payments-synthetic.md"
+    )
+    corpus = corpus_path.read_text()
+    version = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
+    if CHUNKING_VERSION != protocol["retrieval_config"]["chunking_version"]:
+        raise ValueError(
+            "runtime chunking version does not match the evaluation protocol"
+        )
+    if (
+        version != corpus_ref["version"]
+        or version != protocol["retrieval_config"]["corpus_version"]
+    ):
+        raise ValueError("frozen corpus hash does not match its manifest and protocol")
+    if corpus_ref["source_id"] != protocol["retrieval_config"]["corpus_source_id"]:
+        raise ValueError("frozen corpus source does not match the evaluation protocol")
+    frozen_references = frozenset(
+        (corpus_ref["source_id"], version, chunk.locator)
+        for chunk in chunk_document(corpus)
+    )
+    locators = {reference[2] for reference in frozen_references}
+    cases = load_cases(dataset_root / "cases.jsonl")
+    for case in cases:
+        for source_id, source_version, locator in case.relevant_evidence:
+            if (
+                source_id != corpus_ref["source_id"]
+                or source_version != version
+                or locator not in locators
+            ):
+                raise ValueError(
+                    f"evaluation evidence for {case.case_id} does not resolve to the frozen corpus"
+                )
+    return frozen_references
 
 
 def generation_parameters_from_headers(
@@ -50,8 +101,64 @@ def generation_parameters_from_headers(
     }
 
 
+def model_output_from_api(
+    report: Mapping[str, object], headers: Mapping[str, str]
+) -> ModelOutput:
+    """Capture only declared API metadata needed for a real evaluation pair."""
+    normalized = {name.lower(): value.strip() for name, value in headers.items()}
+    prefix = "x-opspilot-"
+    try:
+        retrieved = json.loads(normalized[f"{prefix}retrieved-evidence"])
+        if not isinstance(retrieved, list) or any(
+            not isinstance(item, dict)
+            or any(
+                not isinstance(item.get(key), str) or not item[key]
+                for key in ("source_id", "version", "locator")
+            )
+            for item in retrieved
+        ):
+            raise ValueError("invalid retrieved evidence header")
+        input_tokens = int(normalized[f"{prefix}input-tokens"])
+        output_tokens = int(normalized[f"{prefix}output-tokens"])
+        embedding_tokens = int(normalized[f"{prefix}embedding-tokens"])
+        elapsed_ms = int(normalized[f"{prefix}elapsed-ms"])
+        provider = normalized[f"{prefix}provider"]
+        model = normalized[f"{prefix}model"]
+        prompt_version = normalized[f"{prefix}prompt-version"]
+        prompt_sha256 = normalized[f"{prefix}prompt-sha256"]
+    except (KeyError, TypeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("missing or invalid report response metadata") from exc
+    if any(
+        value < 0
+        for value in (input_tokens, output_tokens, embedding_tokens, elapsed_ms)
+    ):
+        raise ValueError("report usage metadata must not be negative")
+    return ModelOutput(
+        report=report,
+        retrieved_evidence=tuple(retrieved),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        embedding_tokens=embedding_tokens,
+        cost_usd=(
+            input_tokens * MODEL_INPUT_USD_PER_MILLION
+            + output_tokens * MODEL_OUTPUT_USD_PER_MILLION
+            + embedding_tokens * EMBEDDING_INPUT_USD_PER_MILLION
+        )
+        / 1_000_000,
+        cost_basis="estimated",
+        elapsed_ms=elapsed_ms,
+        execution_mode="real",
+        provider=provider,
+        model=model,
+        prompt_version=prompt_version,
+        prompt_sha256=prompt_sha256,
+        generation_parameters=generation_parameters_from_headers(headers),
+    )
+
+
 @cache
 def _frozen_test_case_ids() -> frozenset[str]:
+    validate_evaluation_contract()
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
     manifest = cast(
         dict[str, Any], json.loads((dataset_root / "manifest.json").read_text())
@@ -84,6 +191,7 @@ class ModelOutput:
     retrieved_evidence: tuple[Mapping[str, str], ...] = ()
     input_tokens: int | None = None
     output_tokens: int | None = None
+    embedding_tokens: int | None = None
     cost_usd: float | None = None
     cost_basis: CostBasis | None = None
     elapsed_ms: float | None = None
@@ -192,6 +300,83 @@ def load_cases(path: Path) -> list[EvaluationCase]:
         if previous != case.split:
             raise ValueError(f"family {case.family!r} appears in both splits")
     return cases
+
+
+def _validate_canonical_results(results: Sequence[PairResult]) -> None:
+    cases_path = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation" / "cases.jsonl"
+    canonical = {case.case_id: case for case in load_cases(cases_path)}
+    if len({result.case_id for result in results}) != len(results):
+        raise ValueError("evaluation results contain duplicate case IDs")
+    for result in results:
+        case = canonical.get(result.case_id)
+        if case is None or (
+            result.split != case.split
+            or result.family != case.family
+            or result.case_type != case.case_type
+            or result.incident != case.incident
+            or result.answerable != case.answerable
+            or result.expected_abstention != case.expected_abstention
+            or result.reference_facts != case.reference_facts
+            or set(result.relevant_evidence) != set(case.relevant_evidence)
+            or len(result.relevant_evidence) != len(case.relevant_evidence)
+        ):
+            raise ValueError(
+                f"evaluation result for {result.case_id} does not match the canonical dataset"
+            )
+
+
+def _report_references(report: Mapping[str, object]) -> set[Reference]:
+    hypotheses = report.get("hypotheses")
+    if not isinstance(hypotheses, list):
+        raise TypeError("report hypotheses must be a list")
+    references: set[Reference] = set()
+    for hypothesis in hypotheses:
+        if not isinstance(hypothesis, Mapping):
+            raise TypeError("report hypothesis must be an object")
+        evidence = hypothesis.get("evidence")
+        if not isinstance(evidence, list):
+            raise TypeError("report evidence must be a list")
+        for reference in evidence:
+            if not isinstance(reference, Mapping) or any(
+                not isinstance(reference.get(key), str) or not reference[key]
+                for key in ("source_id", "version", "locator")
+            ):
+                raise ValueError("report contains a malformed evidence reference")
+            references.add(
+                (reference["source_id"], reference["version"], reference["locator"])
+            )
+    return references
+
+
+def _validate_result_evidence(
+    results: Sequence[PairResult], allowed_references: frozenset[Reference]
+) -> None:
+    for result in results:
+        for strategy in ("baseline", "rag"):
+            output = getattr(result, strategy)
+            if output is None:
+                continue
+            try:
+                retrieved = _references(output.retrieved_evidence)
+                cited = _report_references(output.report)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    "evaluation result contains malformed evidence"
+                ) from exc
+            if strategy == "baseline":
+                if retrieved or cited:
+                    raise ValueError(
+                        "baseline output cannot contain retrieved evidence or citations"
+                    )
+            else:
+                if not retrieved.issubset(allowed_references):
+                    raise ValueError(
+                        "RAG retrieved evidence is outside the frozen corpus"
+                    )
+                if not cited.issubset(retrieved):
+                    raise ValueError(
+                        "RAG citation does not resolve to retrieved evidence"
+                    )
 
 
 def _model_input(case: EvaluationCase) -> IncidentInput:
@@ -462,6 +647,9 @@ def summarize(
         and {result.case_id for result in results} == frozen_test_ids
         and all(result.split == "test" for result in results)
     )
+    if frozen_test_complete:
+        _validate_canonical_results(results)
+        _validate_result_evidence(results, validate_evaluation_contract())
     summary: dict[str, object] = {
         "case_count": len(results),
         "complete": complete,
@@ -496,6 +684,9 @@ def summarize(
             ),
             "output_tokens": _sum_optional(
                 [o.output_tokens for o in outputs if o is not None]
+            ),
+            "embedding_tokens": _sum_optional(
+                [o.embedding_tokens for o in outputs if o is not None]
             ),
             "cost_usd": _sum_optional([o.cost_usd for o in outputs if o is not None]),
             "cost_basis": _cost_basis(outputs),
@@ -711,6 +902,7 @@ def write_run(
     corpus_version: str,
     retrieval_config: Mapping[str, object],
     embedding_usage: Mapping[str, int | float | str] | None = None,
+    preflight_usage: Mapping[str, int] | None = None,
     real_execution: bool = False,
 ) -> None:
     """Write only real caller-supplied run outputs; never overwrite artifacts."""
@@ -724,7 +916,19 @@ def write_run(
     if dict(retrieval_config) != protocol["retrieval_config"]:
         raise ValueError("retrieval config does not match the frozen protocol")
     _validate_real_run(results, real_execution=real_execution)
+    frozen_references = validate_evaluation_contract()
+    _validate_canonical_results(results)
+    _validate_result_evidence(results, frozen_references)
     metrics = summarize(results)
+    strategy_metrics = cast(dict[str, dict[str, object]], metrics["strategies"])
+    report_costs = [
+        float(cast(int | float, cost))
+        for strategy in strategy_metrics.values()
+        if (cost := strategy["cost_usd"]) is not None
+    ]
+    corpus_tokens = float((embedding_usage or {}).get("corpus_tokens", 0))
+    preflight_input_tokens = float((preflight_usage or {}).get("input_tokens", 0))
+    preflight_output_tokens = float((preflight_usage or {}).get("output_tokens", 0))
     review_rows, review_key = create_blinded_review(results)
     generation = {
         strategy: _generation_metadata(results, strategy)
@@ -767,6 +971,24 @@ def write_run(
         "corpus_version": corpus_version,
         "retrieval_config": dict(retrieval_config),
         "embedding_usage": dict(embedding_usage or {}),
+        "model_identity_preflight_usage": dict(preflight_usage or {}),
+        "estimated_cost": {
+            "pricing_checked_at": PRICING_CHECKED_AT,
+            "pricing_source": PRICING_SOURCE_URL,
+            "rates_usd_per_million_tokens": {
+                "model_input": MODEL_INPUT_USD_PER_MILLION,
+                "model_output": MODEL_OUTPUT_USD_PER_MILLION,
+                "embedding_input": EMBEDDING_INPUT_USD_PER_MILLION,
+            },
+            "total_usd": sum(report_costs)
+            + corpus_tokens * EMBEDDING_INPUT_USD_PER_MILLION / 1_000_000
+            + (
+                preflight_input_tokens * MODEL_INPUT_USD_PER_MILLION
+                + preflight_output_tokens * MODEL_OUTPUT_USD_PER_MILLION
+            )
+            / 1_000_000,
+            "basis": "estimated at standard rates; not a billing reconciliation",
+        },
         "metrics": metrics,
         "failures": [
             {"case_id": result.case_id, "errors": result.failures}
@@ -798,6 +1020,8 @@ def finalize_human_review(
     review_scores: Mapping[str, bool],
 ) -> None:
     """Attach completed blinded human scores to an existing real run."""
+    _validate_canonical_results(results)
+    _validate_result_evidence(results, validate_evaluation_contract())
     scores_path = output_dir / "human-review-scores.json"
     if scores_path.exists():
         raise FileExistsError(f"human review already finalized: {scores_path}")
