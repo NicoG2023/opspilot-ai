@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from opspilot.application.incidents import IncidentRecord
+from opspilot.application.knowledge import EvidenceChunk
 from opspilot.application.reports import (
     REPORT_INSTRUCTIONS,
     REPORT_PROMPT_SHA256,
@@ -112,6 +113,138 @@ def test_rag_is_not_silently_replaced_with_baseline() -> None:
         generator.generate(incident(), strategy=ReportStrategy.RAG)
 
     assert responses.calls == []
+
+
+def test_rag_uses_scoped_evidence_and_accepts_only_its_citations() -> None:
+    source = EvidenceChunk(
+        "payments-runbook", "a" * 64, "lines:7-14", "Pool saturation returns 503."
+    )
+    report = IncidentReport.model_validate(
+        {
+            "summary": "The pool may be saturated.",
+            "hypotheses": [
+                {
+                    "statement": "The connection pool may be exhausted.",
+                    "evidence": [
+                        {
+                            "source_id": source.source_id,
+                            "version": source.version,
+                            "locator": source.locator,
+                        }
+                    ],
+                }
+            ],
+            "abstained": False,
+            "missing_information": [],
+            "recommended_steps": ["Inspect pool utilization."],
+            "limitations": [],
+        }
+    )
+
+    class FakeRetriever:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str, int]] = []
+
+        def search_with_usage(
+            self, query: str, *, scope_id: str, top_k: int
+        ) -> tuple[list[EvidenceChunk], int]:
+            self.calls.append((query, scope_id, top_k))
+            return [source], 17
+
+    responses = FakeResponses(report)
+    retriever = FakeRetriever()
+    generator = llm.OpenAIReportGenerator(
+        SimpleNamespace(responses=responses), retriever=retriever
+    )
+
+    result = generator.generate(incident(), strategy=ReportStrategy.RAG)
+
+    request = json.loads(str(responses.calls[0]["input"]))
+    assert retriever.calls[0][1:] == ("private-scope", 5)
+    assert "Checkout returns 503" in retriever.calls[0][0]
+    assert request["evidence"] == [
+        {
+            "source_id": source.source_id,
+            "version": source.version,
+            "locator": source.locator,
+            "text": source.text,
+        }
+    ]
+    assert result.report == report
+    assert result.retrieved_evidence == (source,)
+    assert result.embedding_tokens == 17
+    assert responses.calls[0]["instructions"] == REPORT_INSTRUCTIONS
+
+
+def test_rag_filters_evidence_outside_the_frozen_corpus_before_generation() -> None:
+    frozen = EvidenceChunk(
+        "synthetic-runbook-payments-v1",
+        "a" * 64,
+        "lines:7-14",
+        "Frozen corpus evidence.",
+    )
+    foreign = EvidenceChunk(
+        "unapproved-source", "b" * 64, "lines:1-3", "Foreign evidence."
+    )
+
+    class ContaminatedRetriever:
+        def search_with_usage(
+            self, query: str, *, scope_id: str, top_k: int
+        ) -> tuple[list[EvidenceChunk], int]:
+            return [foreign, frozen], 20
+
+    responses = FakeResponses()
+    generator = llm.OpenAIReportGenerator(
+        SimpleNamespace(responses=responses),
+        retriever=ContaminatedRetriever(),
+        evidence_allowlist={
+            (frozen.source_id, frozen.version, frozen.locator),
+        },
+    )
+
+    result = generator.generate(incident(), strategy=ReportStrategy.RAG)
+
+    sent_input = str(responses.calls[0]["input"])
+    assert "Foreign evidence." not in sent_input
+    assert "unapproved-source" not in sent_input
+    assert result.retrieved_evidence == (frozen,)
+
+
+def test_rag_rejects_a_citation_not_returned_by_the_scoped_retriever() -> None:
+    report = IncidentReport.model_validate(
+        {
+            "summary": "The pool may be saturated.",
+            "hypotheses": [
+                {
+                    "statement": "The pool may be exhausted.",
+                    "evidence": [
+                        {
+                            "source_id": "invented",
+                            "version": "b" * 64,
+                            "locator": "lines:1-2",
+                        }
+                    ],
+                }
+            ],
+            "abstained": False,
+            "missing_information": [],
+            "recommended_steps": [],
+            "limitations": [],
+        }
+    )
+
+    class EmptyRetriever:
+        def search_with_usage(
+            self, query: str, *, scope_id: str, top_k: int
+        ) -> tuple[list[EvidenceChunk], int]:
+            return [], 0
+
+    generator = llm.OpenAIReportGenerator(
+        SimpleNamespace(responses=FakeResponses(report)), retriever=EmptyRetriever()
+    )
+
+    with pytest.raises(ReportGenerationError):
+        generator.generate(incident(), strategy=ReportStrategy.RAG)
 
 
 @pytest.mark.parametrize(

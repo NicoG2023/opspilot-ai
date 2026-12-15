@@ -8,7 +8,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import evaluations.runner as evaluation_runner
 from evaluations.runner import (
+    EvaluationCase,
     ModelOutput,
     PairResult,
     _validate_real_run,
@@ -18,9 +20,11 @@ from evaluations.runner import (
     generation_parameters_from_headers,
     human_scores_from_blind_review,
     load_cases,
+    model_output_from_api,
     recall_at_k,
     run_paired,
     summarize,
+    validate_evaluation_contract,
     write_run,
 )
 
@@ -37,25 +41,11 @@ def real_output(strategy: str) -> ModelOutput:
             "hypotheses": [
                 {
                     "statement": "diagnostic hypothesis",
-                    "evidence": (
-                        [
-                            {
-                                "source_id": "runbook",
-                                "version": "hash",
-                                "locator": "lines:7-14",
-                            }
-                        ]
-                        if strategy == "rag"
-                        else []
-                    ),
+                    "evidence": [],
                 }
             ],
         },
-        retrieved_evidence=(
-            ({"source_id": "runbook", "version": "hash", "locator": "lines:7-14"},)
-            if strategy == "rag"
-            else ()
-        ),
+        retrieved_evidence=(),
         execution_mode="real",
         provider="openai",
         model="gpt-6-luna",
@@ -73,6 +63,22 @@ def real_output(strategy: str) -> ModelOutput:
         cost_usd=0.000035,
         cost_basis="actual",
         elapsed_ms=25,
+    )
+
+
+def real_pair(case: EvaluationCase) -> PairResult:
+    return PairResult(
+        case_id=case.case_id,
+        expected_abstention=case.expected_abstention,
+        relevant_evidence=case.relevant_evidence,
+        baseline=real_output("baseline"),
+        rag=real_output("rag"),
+        split=case.split,
+        incident=case.incident,
+        family=case.family,
+        case_type=case.case_type,
+        answerable=case.answerable,
+        reference_facts=case.reference_facts,
     )
 
 
@@ -116,6 +122,16 @@ def test_dataset_evidence_uses_content_hash_and_unambiguous_section_locators() -
     assert {locator for _source, _version, locator in references} == expected
     assert all(version == expected_version for _source, version, _loc in references)
     assert manifest["corpus_references"][0]["version"] == expected_version
+
+
+def test_runtime_chunking_corpus_and_evidence_match_frozen_protocol(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    validate_evaluation_contract()
+
+    monkeypatch.setattr(evaluation_runner, "CHUNKING_VERSION", "stale-version")
+    with pytest.raises(ValueError, match="runtime chunking version"):
+        validate_evaluation_contract()
 
 
 def test_conflicting_case_labels_are_derived_from_each_incident() -> None:
@@ -190,6 +206,39 @@ def test_generation_parameters_are_consumed_from_response_headers() -> None:
                 "X-OpsPilot-Store": "sometimes",
             }
         )
+
+
+def test_api_report_metadata_preserves_retrieved_evidence_and_usage() -> None:
+    output = model_output_from_api(
+        {"abstained": True, "hypotheses": []},
+        {
+            "X-OpsPilot-Provider": "openai",
+            "X-OpsPilot-Model": "gpt-6-luna",
+            "X-OpsPilot-Prompt-Version": "report-v1",
+            "X-OpsPilot-Prompt-SHA256": PROTOCOL["prompt_versions"]["sha256"],
+            "X-OpsPilot-Reasoning-Effort": "low",
+            "X-OpsPilot-Max-Output-Tokens": "1024",
+            "X-OpsPilot-Store": "false",
+            "X-OpsPilot-Input-Tokens": "100",
+            "X-OpsPilot-Output-Tokens": "20",
+            "X-OpsPilot-Embedding-Tokens": "12",
+            "X-OpsPilot-Elapsed-Ms": "5",
+            "X-OpsPilot-Retrieved-Evidence": json.dumps(
+                [{"source_id": "runbook", "version": "a" * 64, "locator": "lines:7-14"}]
+            ),
+        },
+    )
+
+    assert output.execution_mode == "real"
+    assert output.embedding_tokens == 12
+    assert output.generation_parameters == {
+        "reasoning_effort": "low",
+        "max_output_tokens": 1024,
+        "store": False,
+    }
+    assert output.retrieved_evidence == (
+        {"source_id": "runbook", "version": "a" * 64, "locator": "lines:7-14"},
+    )
 
 
 def test_dataset_rejects_family_overlap(tmp_path: Path) -> None:
@@ -466,6 +515,7 @@ def test_only_complete_frozen_test_set_can_meet_human_correctness_target() -> No
                 report={"abstained": case.expected_abstention, "hypotheses": []}
             ),
             split=case.split,
+            incident=case.incident,
             family=case.family,
             case_type=case.case_type,
             answerable=case.answerable,
@@ -496,6 +546,7 @@ def test_only_complete_frozen_test_set_can_meet_human_correctness_target() -> No
                 report={"abstained": case.expected_abstention, "hypotheses": []}
             ),
             split=case.split,
+            incident=case.incident,
             family=case.family,
             case_type=case.case_type,
             answerable=case.answerable,
@@ -615,19 +666,8 @@ def test_missing_outputs_need_recorded_real_failures() -> None:
 def test_real_artifact_write_and_human_review_finalization_are_complete(
     tmp_path: Path,
 ) -> None:
-    result = PairResult(
-        case_id="case-1",
-        expected_abstention=False,
-        relevant_evidence=(("runbook", "hash", "lines:7-14"),),
-        baseline=real_output("baseline"),
-        rag=real_output("rag"),
-        split="test",
-        incident={"title": "synthetic"},
-        family="test-family",
-        case_type="answerable",
-        answerable=True,
-        reference_facts=("supported fact",),
-    )
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    result = real_pair(case)
     output = tmp_path / "results" / "run-1"
 
     write_run(
@@ -658,13 +698,13 @@ def test_real_artifact_write_and_human_review_finalization_are_complete(
     assert manifest["retrieval_config"]["chunking_version"] == (
         "sections-400-40-complete-section-v3"
     )
-    assert cases[0]["reference_facts"] == ["supported fact"]
+    assert cases[0]["reference_facts"] == list(case.reference_facts)
     assert "evidence" not in packet["report"]["hypotheses"][0]
     assert {
         (value["case_id"], value["strategy"], value["split"]) for value in key.values()
     } == {
-        ("case-1", "baseline", "test"),
-        ("case-1", "rag", "test"),
+        (case.case_id, "baseline", "test"),
+        (case.case_id, "rag", "test"),
     }
 
     finalize_human_review(
@@ -680,15 +720,8 @@ def test_real_artifact_write_and_human_review_finalization_are_complete(
 
 
 def test_human_review_finalize_rejects_results_from_another_run(tmp_path: Path) -> None:
-    result = PairResult(
-        case_id="case-1",
-        expected_abstention=False,
-        relevant_evidence=(),
-        baseline=real_output("baseline"),
-        rag=real_output("rag"),
-        split="test",
-        incident={"title": "synthetic"},
-    )
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    result = real_pair(case)
     output = tmp_path / "results" / "run-2"
     write_run(
         output,
@@ -701,7 +734,12 @@ def test_human_review_finalize_rejects_results_from_another_run(tmp_path: Path) 
         real_execution=True,
     )
     key = json.loads((output / "human-review-key.json").read_text())
-    other_run = replace(result, case_id="other-case")
+    other_case = next(
+        case
+        for case in load_cases(CASES)
+        if case.split == "test" and case.case_id != result.case_id
+    )
+    other_run = real_pair(other_case)
 
     with pytest.raises(ValueError, match="recorded run cases and split"):
         finalize_human_review(
@@ -715,14 +753,9 @@ def test_human_review_finalize_rejects_results_from_another_run(tmp_path: Path) 
 def test_real_run_rejects_prompt_hash_that_differs_from_protocol(
     tmp_path: Path,
 ) -> None:
-    result = PairResult(
-        case_id="case-1",
-        expected_abstention=False,
-        relevant_evidence=(),
-        baseline=real_output("baseline"),
-        rag=replace(real_output("rag"), prompt_sha256="b" * 64),
-        split="test",
-        incident={"title": "synthetic"},
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    result = replace(
+        real_pair(case), rag=replace(real_output("rag"), prompt_sha256="b" * 64)
     )
 
     with pytest.raises(ValueError, match="prompt hash does not match the protocol"):
@@ -748,19 +781,77 @@ def test_real_run_rejects_store_header_that_differs_from_protocol(
             "X-OpsPilot-Store": "true",
         }
     )
-    result = PairResult(
-        case_id="case-1",
-        expected_abstention=False,
-        relevant_evidence=(),
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    result = replace(
+        real_pair(case),
         baseline=replace(real_output("baseline"), generation_parameters=wrong_store),
-        rag=real_output("rag"),
-        split="test",
-        incident={"title": "synthetic"},
     )
 
     with pytest.raises(ValueError, match="generation parameters do not match"):
         write_run(
             tmp_path / "results" / "run-store-mismatch",
+            [result],
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
+            commit="reviewed-commit",
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
+            real_execution=True,
+        )
+
+
+def test_real_run_rejects_retrieved_evidence_outside_frozen_corpus(
+    tmp_path: Path,
+) -> None:
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    contaminated = replace(
+        real_pair(case),
+        rag=replace(
+            real_output("rag"),
+            retrieved_evidence=(
+                {
+                    "source_id": "unapproved-source",
+                    "version": "b" * 64,
+                    "locator": "lines:1-3",
+                },
+            ),
+        ),
+    )
+
+    with pytest.raises(ValueError, match="outside the frozen corpus"):
+        write_run(
+            tmp_path / "results" / "contaminated-evidence",
+            [contaminated],
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
+            commit="reviewed-commit",
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
+            real_execution=True,
+        )
+
+
+def test_real_run_rejects_labels_substituted_for_the_canonical_dataset(
+    tmp_path: Path,
+) -> None:
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    result = PairResult(
+        case_id=case.case_id,
+        expected_abstention=not case.expected_abstention,
+        relevant_evidence=case.relevant_evidence,
+        baseline=real_output("baseline"),
+        rag=real_output("rag"),
+        split=case.split,
+        incident=case.incident,
+        family=case.family,
+        case_type=case.case_type,
+        answerable=case.answerable,
+        reference_facts=case.reference_facts,
+    )
+
+    with pytest.raises(ValueError, match="does not match the canonical dataset"):
+        write_run(
+            tmp_path / "results" / "substituted-labels",
             [result],
             dataset_version="0.2.0",
             protocol_version="0.2.0",

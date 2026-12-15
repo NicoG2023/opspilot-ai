@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -9,12 +10,14 @@ import pytest
 
 from opspilot.application.knowledge import (
     DocumentInput,
+    EvidenceChunk,
     IndexedChunk,
 )
 from opspilot.infrastructure.knowledge import chunking
 from opspilot.infrastructure.knowledge.chunking import chunk_document
 from opspilot.infrastructure.knowledge.embeddings import OpenAIEmbeddingProvider
 from opspilot.infrastructure.knowledge.ingestion import DocumentIngestor
+from opspilot.infrastructure.knowledge.retrieval import LocalRetriever
 
 
 class FakeRepository:
@@ -216,13 +219,14 @@ def test_openai_embedder_pins_model_and_validates_dimensions() -> None:
     client = FakeOpenAIClient(endpoint)
     provider = OpenAIEmbeddingProvider(client)
 
-    vectors = provider.embed(["first", "second"])
+    vectors, usage_tokens = provider.embed_with_usage(["first", "second"])
 
     assert client.max_retries == 0
     assert endpoint.model == "text-embedding-3-small"
     assert endpoint.inputs == ["first", "second"]
     assert len(vectors) == 2
     assert len(vectors[0]) == 1536
+    assert usage_tokens == 12
     assert provider.last_usage_tokens == 12
 
 
@@ -350,6 +354,37 @@ def test_plain_text_chunks_share_the_full_document_locator() -> None:
 
     assert len(chunks) == 2
     assert {chunk.locator for chunk in chunks} == {"lines:1-9"}
+
+
+def test_concurrent_retrieval_keeps_embedding_usage_with_its_search() -> None:
+    class UsageEmbedder:
+        model = "text-embedding-3-small"
+        dimensions = 1536
+
+        def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            raise AssertionError("retrieval should use per-call embedding usage")
+
+        def embed_with_usage(
+            self, texts: Sequence[str]
+        ) -> tuple[list[list[float]], int]:
+            return [[0.1] * self.dimensions], 11 if texts[0] == "first" else 22
+
+    class SearchRepository:
+        def search(self, **kwargs: object) -> list[EvidenceChunk]:
+            return [EvidenceChunk("runbook", "a" * 64, "lines:1-2", "evidence")]
+
+    retriever = LocalRetriever(SearchRepository(), UsageEmbedder())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda query: retriever.search_with_usage(
+                    query, scope_id="payments-team", top_k=5
+                )[1],
+                ("first", "second"),
+            )
+        )
+
+    assert results == [11, 22]
 
 
 def test_preamble_chunks_share_locator_separate_from_following_heading() -> None:
