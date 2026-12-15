@@ -1,22 +1,22 @@
 # ACTIVE.md
 
 ## Current objective
-I01 backend and local data foundation are complete on `main`; proceed to I02, the direct LLM baseline.
+Complete the paired, reproducible baseline-versus-RAG evaluation on authorized/synthetic incident cases. GPT-6 Luna and text-embedding-3-small are pinned; any provider/model change needs explicit owner authorization.
 
 ## Next step
-Plan I02 from the current blueprint and decide its implementation tracks.
+Push the approved fixes and request independent external re-review. Merge order is A, then B, then C; reconcile `uv.lock` with B. A may merge only after all gates pass, including a non-author independent review of the final snapshot. F5 from #16 is tracked in #18. Start D only after A/B/C integrate, #14's dataset and returned-model preflight checks are satisfied, and the owner explicitly approves the pre-run cost estimate; keep development and CI offline and the initial spend below USD 1.
 
 ## Active tracks
-No active tracks.
+- A — [#15 baseline API PR](https://github.com/NicoG2023/opspilot-ai/pull/15), approved fixes and shared locator contract committed locally; `make check` passed. Owner deferred returned-model observation to #14. Merge is blocked until an independent non-author review approves the final snapshot. Worktree: `/tmp/opspilot-ai-a`.
+- B — [#16 local retrieval PR](https://github.com/NicoG2023/opspilot-ai/pull/16), F7 complete-section locators implemented and tested; #12 updated to DR-0005. `make check`, `make integration`, and `make integration-isolation` passed. Concurrent-ingestion follow-up: [#18](https://github.com/NicoG2023/opspilot-ai/issues/18), limited to that race. Worktree: `/tmp/opspilot-ai-b`.
+- C — [#17 evaluation protocol PR](https://github.com/NicoG2023/opspilot-ai/pull/17), approved fixes and shared locator contract committed locally; `make check` passed, including runner type-check. Owner deferred P3 to #14's pre-evaluation gate. Worktree: `/tmp/opspilot-ai-c`.
+- D — [#14 cited RAG report integration and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14); queued on A, B, C and explicit approval of the pre-run cost estimate.
+
+## Shared contract
+- [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate.
+- [Mission](mission/CHALLENGE.md) and [DR-0001](decisions/DR-0001-rag-evaluation-first.md) remain canonical for the product goal.
 
 ## References
-- [AGENTS.md](../AGENTS.md) — permanent agent instructions.
-- [Mission](mission/CHALLENGE.md) — purpose, success criteria, and boundaries.
-- [Project blueprint](../docs/PROJECT_BLUEPRINT.md) — proposed design and roadmap.
-- [I01 backend and local data foundation](../docs/PROJECT_BLUEPRINT.md#i01--python-y-backend-foundation) — OP-101 through OP-104.
-- [Verification strategy](../docs/PROJECT_BLUEPRINT.md#14-estrategia-de-pruebas-y-ci) — product test and CI gate.
-- [Incident application contract](../src/opspilot/application/incidents.py) — shared incident record and repository interface for I01 tracks.
-- [DR-0001](decisions/DR-0001-rag-evaluation-first.md) — RAG evaluation as the primary success criterion.
-- [DR-0002](decisions/DR-0002-context-source-of-truth.md) — project context sources and authority.
-- [DR-0003](decisions/DR-0003-python-bootstrap-and-harness.md) — accepted Python bootstrap and verification harness choices.
-- [DR-0004](decisions/DR-0004-apache-2-license.md) — Apache 2.0 for project code; third-party materials retain their own terms.
+- [AGENTS.md](../AGENTS.md) — permanent working and verification rules.
+- [Project blueprint](../docs/PROJECT_BLUEPRINT.md) — proposed product scope and roadmap.
+- [Incident application contract](../src/opspilot/application/incidents.py) — I01 incident repository contract.
