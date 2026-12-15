@@ -15,6 +15,7 @@ from evaluations.runner import (
     citation_validity,
     create_blinded_review,
     finalize_human_review,
+    generation_parameters_from_headers,
     human_scores_from_blind_review,
     load_cases,
     recall_at_k,
@@ -60,11 +61,13 @@ def real_output(strategy: str) -> ModelOutput:
         model="gpt-6-luna",
         prompt_version="report-v1",
         prompt_sha256="f654ebbde9768b883e739fc240124222bf71b655458beb69e410923241c82bd5",
-        generation_parameters={
-            "reasoning_effort": "low",
-            "max_output_tokens": 1024,
-            "store": False,
-        },
+        generation_parameters=generation_parameters_from_headers(
+            {
+                "X-OpsPilot-Reasoning-Effort": "low",
+                "X-OpsPilot-Max-Output-Tokens": "1024",
+                "X-OpsPilot-Store": "false",
+            }
+        ),
         input_tokens=100,
         output_tokens=50,
         cost_usd=0.000035,
@@ -162,6 +165,28 @@ def test_protocol_pins_models_budget_and_paired_gate() -> None:
     assert (
         "zero automatic retries" in protocol["real_run_gate"]["estimate_must_include"]
     )
+
+
+def test_generation_parameters_are_consumed_from_response_headers() -> None:
+    assert generation_parameters_from_headers(
+        {
+            "x-opspilot-reasoning-effort": "low",
+            "X-OpsPilot-Max-Output-Tokens": "1024",
+            "X-OpsPilot-Store": "false",
+        }
+    ) == {
+        "reasoning_effort": "low",
+        "max_output_tokens": 1024,
+        "store": False,
+    }
+    with pytest.raises(ValueError, match="store header"):
+        generation_parameters_from_headers(
+            {
+                "X-OpsPilot-Reasoning-Effort": "low",
+                "X-OpsPilot-Max-Output-Tokens": "1024",
+                "X-OpsPilot-Store": "sometimes",
+            }
+        )
 
 
 def test_dataset_rejects_family_overlap(tmp_path: Path) -> None:
@@ -452,6 +477,9 @@ def test_only_complete_frozen_test_set_can_meet_human_correctness_target() -> No
     }
 
     full_test = summarize(results, scores)
+    failed_test = summarize(
+        [replace(results[0], failures=("rag: TimeoutError",)), *results[1:]], scores
+    )
     dev_cases = [case for case in load_cases(CASES) if case.split == "dev"]
     dev_results = [
         PairResult(
@@ -491,6 +519,8 @@ def test_only_complete_frozen_test_set_can_meet_human_correctness_target() -> No
     assert len(test_cases) == 30
     assert full_test["frozen_test_complete"] is True
     assert full_test["human_correctness"]["target_met"] is True
+    assert failed_test["complete"] is False
+    assert failed_test["human_correctness"]["target_met"] is False
     assert len(dev_results) == 20
     assert dev["human_correctness"]["target_met"] is False
     assert dev["frozen_test_complete"] is False
@@ -692,6 +722,39 @@ def test_real_run_rejects_prompt_hash_that_differs_from_protocol(
     with pytest.raises(ValueError, match="prompt hash does not match the protocol"):
         write_run(
             tmp_path / "results" / "run-mismatch",
+            [result],
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
+            commit="reviewed-commit",
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
+            real_execution=True,
+        )
+
+
+def test_real_run_rejects_store_header_that_differs_from_protocol(
+    tmp_path: Path,
+) -> None:
+    wrong_store = generation_parameters_from_headers(
+        {
+            "X-OpsPilot-Reasoning-Effort": "low",
+            "X-OpsPilot-Max-Output-Tokens": "1024",
+            "X-OpsPilot-Store": "true",
+        }
+    )
+    result = PairResult(
+        case_id="case-1",
+        expected_abstention=False,
+        relevant_evidence=(),
+        baseline=replace(real_output("baseline"), generation_parameters=wrong_store),
+        rag=real_output("rag"),
+        split="test",
+        incident={"title": "synthetic"},
+    )
+
+    with pytest.raises(ValueError, match="generation parameters do not match"):
+        write_run(
+            tmp_path / "results" / "run-store-mismatch",
             [result],
             dataset_version="0.2.0",
             protocol_version="0.2.0",

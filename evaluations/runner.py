@@ -25,6 +25,31 @@ def _protocol() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(PROTOCOL_PATH.read_text()))
 
 
+def generation_parameters_from_headers(
+    headers: Mapping[str, str],
+) -> dict[str, str | int | bool]:
+    """Read the pinned generation settings from API response metadata headers."""
+    normalized = {name.lower(): value.strip() for name, value in headers.items()}
+    prefix = "x-opspilot-"
+    try:
+        reasoning_effort = normalized[f"{prefix}reasoning-effort"]
+        max_output_tokens = int(normalized[f"{prefix}max-output-tokens"])
+        store_header = normalized[f"{prefix}store"].lower()
+    except (KeyError, ValueError) as exc:
+        raise ValueError("missing or invalid generation metadata headers") from exc
+    if not reasoning_effort:
+        raise ValueError("reasoning effort header must be non-empty")
+    if max_output_tokens <= 0:
+        raise ValueError("max output tokens header must be positive")
+    if store_header not in {"true", "false"}:
+        raise ValueError("store header must be 'true' or 'false'")
+    return {
+        "reasoning_effort": reasoning_effort,
+        "max_output_tokens": max_output_tokens,
+        "store": store_header == "true",
+    }
+
+
 @cache
 def _frozen_test_case_ids() -> frozenset[str]:
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
@@ -428,7 +453,8 @@ def summarize(
     _include_splits: bool = True,
 ) -> dict[str, object]:
     complete = bool(results) and all(
-        result.baseline is not None and result.rag is not None for result in results
+        result.baseline is not None and result.rag is not None and not result.failures
+        for result in results
     )
     frozen_test_ids = _frozen_test_case_ids()
     frozen_test_complete = (
