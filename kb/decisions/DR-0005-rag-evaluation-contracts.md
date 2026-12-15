@@ -34,7 +34,7 @@ I01 provides an authenticated, scope-filtered incident API. The next three track
 
 - The local retriever accepts a query, scope, and `top_k`, and returns evidence items with `source_id`, `version`, `locator`, and `text`.
 - Evidence `version` is the SHA-256 hash of the complete UTF-8 source content. A changed source therefore has a new immutable version.
-- A locator identifies one source section within that version: `lines:<start>-<end>`, inclusive, covering a Markdown heading and its section body up to (but not including) the next heading, or the corresponding plain-text line range. This is unambiguous even with repeated heading text and remains stable across chunk-size changes for the same content version.
+- A locator identifies one complete source section within that version: `lines:<start>-<end>`, inclusive. A Markdown section begins at its heading and ends before the next heading. An unheaded preamble is one section ending before the first heading; a plain-text document without headings is one section spanning the document. These line ranges are unambiguous even with repeated heading text and remain stable across chunk-size changes for the same content version.
 - Chunks from the same section share the section locator. Evaluation and citation metrics deduplicate evidence by `{source_id, version, locator}`; chunk multiplicity does not inflate evidence counts. Never use chunk IDs as evidence references.
 - Apply scope filters before returning evidence to the generator. Start with local PostgreSQL full-text plus pgvector retrieval.
 
