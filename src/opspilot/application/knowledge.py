@@ -66,6 +66,15 @@ class KnowledgeRepository(Protocol):
         chunking_version: str,
     ) -> bool: ...
 
+    def update_document_metadata(
+        self,
+        *,
+        source: DocumentInput,
+        content_hash: str,
+        embedding_model: str,
+        chunking_version: str,
+    ) -> None: ...
+
     def get_cached_embeddings(
         self,
         *,

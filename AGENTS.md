@@ -29,8 +29,13 @@ See the mission and blueprint for product goals, scope, and design details.
 - `src/opspilot/` — importable Python package.
 - `src/opspilot/api.py` — FastAPI app factory, scoped incident routes, health checks, and request correlation.
 - `src/opspilot/application/incidents.py` — shared incident record and repository contract.
+- `src/opspilot/application/knowledge.py` — document-ingestion and evidence-retrieval contracts.
+- `src/opspilot/infrastructure/knowledge/` — deterministic chunking, pinned embeddings, ingestion, and scoped retrieval.
 - `src/opspilot/infrastructure/persistence/` — SQLAlchemy incident model, repository, and seed command.
+- `src/opspilot/infrastructure/persistence/knowledge.py` — SQLAlchemy document/chunk repository and hybrid retrieval queries.
 - `migrations/` and `alembic.ini` — versioned PostgreSQL schema.
+- `migrations/versions/0002_create_documents.py` — pgvector-backed document and chunk tables.
+- `datasets/corpus/payments-synthetic.md` — synthetic, redistributable retrieval fixture.
 - `compose.yaml` — persistent development database and disposable integration database.
 - `tests/` — automated tests.
 - `AGENTS.md` — permanent agent working instructions.

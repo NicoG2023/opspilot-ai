@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from uuid import uuid4
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import bindparam, create_engine, select, text
+from sqlalchemy import bindparam, create_engine, select, text, update
 from sqlalchemy.orm import Session
 
 from opspilot.application.knowledge import (
@@ -42,6 +42,32 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
         )
         with Session(self._engine) as session:
             return session.scalar(statement) is not None
+
+    def update_document_metadata(
+        self,
+        *,
+        source: DocumentInput,
+        content_hash: str,
+        embedding_model: str,
+        chunking_version: str,
+    ) -> None:
+        statement = (
+            update(KnowledgeDocument)
+            .where(
+                KnowledgeDocument.scope_id == source.scope_id,
+                KnowledgeDocument.source_id == source.source_id,
+                KnowledgeDocument.content_hash == content_hash,
+                KnowledgeDocument.embedding_model == embedding_model,
+                KnowledgeDocument.chunking_version == chunking_version,
+            )
+            .values(
+                source_uri=source.source_uri,
+                license=source.license,
+                captured_at=source.captured_at,
+            )
+        )
+        with Session(self._engine) as session, session.begin():
+            session.execute(statement)
 
     def get_cached_embeddings(
         self,

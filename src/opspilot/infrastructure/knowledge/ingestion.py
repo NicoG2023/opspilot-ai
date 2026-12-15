@@ -11,6 +11,10 @@ from opspilot.application.knowledge import (
     KnowledgeRepository,
 )
 from opspilot.infrastructure.knowledge.chunking import CHUNKING_VERSION, chunk_document
+from opspilot.infrastructure.knowledge.embeddings import (
+    EMBEDDING_DIMENSIONS,
+    EMBEDDING_MODEL,
+)
 
 
 def _sha256(value: str) -> str:
@@ -35,6 +39,10 @@ class DocumentIngestor:
                 raise ValueError(f"{name} must not be blank")
         if not source.content.strip():
             raise ValueError("document content must not be blank")
+        if self._embedder.model != EMBEDDING_MODEL:
+            raise ValueError("embedding provider model does not match the pinned model")
+        if self._embedder.dimensions != EMBEDDING_DIMENSIONS:
+            raise ValueError("embedding provider dimension does not match the schema")
 
         content_hash = _sha256(source.content)
         version = content_hash
@@ -45,6 +53,12 @@ class DocumentIngestor:
             embedding_model=self._embedder.model,
             chunking_version=CHUNKING_VERSION,
         ):
+            self._repository.update_document_metadata(
+                source=source,
+                content_hash=content_hash,
+                embedding_model=self._embedder.model,
+                chunking_version=CHUNKING_VERSION,
+            )
             return IngestionResult(source.source_id, version, 0, 0, False)
 
         chunks = chunk_document(source.content)

@@ -47,6 +47,8 @@ class OpenAIEmbeddingProvider:
         response = self._client.embeddings.create(model=self.model, input=list(texts))
         if len(response.data) != len(texts):
             raise ValueError("embedding provider returned an unexpected item count")
+        if sorted(item.index for item in response.data) != list(range(len(texts))):
+            raise ValueError("embedding provider returned invalid indices")
         ordered = sorted(response.data, key=lambda item: item.index)
         vectors = [list(item.embedding) for item in ordered]
         if any(
