@@ -46,62 +46,75 @@ class DocumentIngestor:
 
         content_hash = _sha256(source.content)
         version = content_hash
-        if self._repository.has_document(
+        with self._repository.lock_document_ingestion(
             scope_id=source.scope_id,
             source_id=source.source_id,
             content_hash=content_hash,
             embedding_model=self._embedder.model,
             chunking_version=CHUNKING_VERSION,
         ):
-            self._repository.update_document_metadata(
-                source=source,
+            if self._repository.has_document(
+                scope_id=source.scope_id,
+                source_id=source.source_id,
                 content_hash=content_hash,
                 embedding_model=self._embedder.model,
                 chunking_version=CHUNKING_VERSION,
-            )
-            return IngestionResult(source.source_id, version, 0, 0, False)
-
-        chunks = chunk_document(source.content)
-        cached = self._repository.get_cached_embeddings(
-            scope_id=source.scope_id,
-            chunk_hashes=[chunk.digest for chunk in chunks],
-            embedding_model=self._embedder.model,
-            chunking_version=CHUNKING_VERSION,
-        )
-        missing_by_hash = {
-            chunk.digest: chunk.text for chunk in chunks if chunk.digest not in cached
-        }
-        missing_hashes = list(missing_by_hash)
-        new_embeddings = (
-            self._embedder.embed([missing_by_hash[digest] for digest in missing_hashes])
-            if missing_hashes
-            else []
-        )
-        if len(new_embeddings) != len(missing_hashes):
-            raise ValueError("embedding provider returned an unexpected item count")
-        for digest, vector in zip(missing_hashes, new_embeddings, strict=True):
-            if len(vector) != self._embedder.dimensions or not all(
-                math.isfinite(value) for value in vector
             ):
-                raise ValueError("embedding provider returned an invalid vector")
-            cached[digest] = vector
+                self._repository.update_document_metadata(
+                    source=source,
+                    content_hash=content_hash,
+                    embedding_model=self._embedder.model,
+                    chunking_version=CHUNKING_VERSION,
+                )
+                return IngestionResult(source.source_id, version, 0, 0, False)
 
-        indexed = [
-            IndexedChunk(chunk.digest, chunk.locator, chunk.text, cached[chunk.digest])
-            for chunk in chunks
-        ]
-        self._repository.save_document(
-            source=source,
-            version=version,
-            content_hash=content_hash,
-            embedding_model=self._embedder.model,
-            chunking_version=CHUNKING_VERSION,
-            chunks=indexed,
-        )
-        return IngestionResult(
-            source.source_id,
-            version,
-            len(indexed),
-            len(missing_hashes),
-            True,
-        )
+            chunks = chunk_document(source.content)
+            cached = self._repository.get_cached_embeddings(
+                scope_id=source.scope_id,
+                chunk_hashes=[chunk.digest for chunk in chunks],
+                embedding_model=self._embedder.model,
+                chunking_version=CHUNKING_VERSION,
+            )
+            missing_by_hash = {
+                chunk.digest: chunk.text
+                for chunk in chunks
+                if chunk.digest not in cached
+            }
+            missing_hashes = list(missing_by_hash)
+            new_embeddings = (
+                self._embedder.embed(
+                    [missing_by_hash[digest] for digest in missing_hashes]
+                )
+                if missing_hashes
+                else []
+            )
+            if len(new_embeddings) != len(missing_hashes):
+                raise ValueError("embedding provider returned an unexpected item count")
+            for digest, vector in zip(missing_hashes, new_embeddings, strict=True):
+                if len(vector) != self._embedder.dimensions or not all(
+                    math.isfinite(value) for value in vector
+                ):
+                    raise ValueError("embedding provider returned an invalid vector")
+                cached[digest] = vector
+
+            indexed = [
+                IndexedChunk(
+                    chunk.digest, chunk.locator, chunk.text, cached[chunk.digest]
+                )
+                for chunk in chunks
+            ]
+            self._repository.save_document(
+                source=source,
+                version=version,
+                content_hash=content_hash,
+                embedding_model=self._embedder.model,
+                chunking_version=CHUNKING_VERSION,
+                chunks=indexed,
+            )
+            return IngestionResult(
+                source.source_id,
+                version,
+                len(indexed),
+                len(missing_hashes),
+                True,
+            )

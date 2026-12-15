@@ -1,6 +1,8 @@
 """PostgreSQL repository for scoped documents, chunks, and retrieval."""
 
-from collections.abc import Sequence
+import json
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from uuid import uuid4
 
 from pgvector.sqlalchemy import VECTOR
@@ -23,6 +25,45 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
 
     def dispose(self) -> None:
         self._engine.dispose()
+
+    @contextmanager
+    def lock_document_ingestion(
+        self,
+        *,
+        scope_id: str,
+        source_id: str,
+        content_hash: str,
+        embedding_model: str,
+        chunking_version: str,
+    ) -> Iterator[None]:
+        lock_key = json.dumps(
+            [scope_id, source_id, content_hash, embedding_model, chunking_version],
+            separators=(",", ":"),
+        )
+        with self._engine.connect() as connection:
+            acquired = False
+            try:
+                connection.execute(
+                    text("SELECT pg_advisory_lock(hashtextextended(:lock_key, 0))"),
+                    {"lock_key": lock_key},
+                )
+                acquired = True
+                connection.commit()
+                yield
+            finally:
+                if acquired:
+                    try:
+                        connection.execute(
+                            text(
+                                "SELECT pg_advisory_unlock("
+                                "hashtextextended(:lock_key, 0))"
+                            ),
+                            {"lock_key": lock_key},
+                        )
+                        connection.commit()
+                    except Exception:
+                        connection.invalidate()
+                        raise
 
     def has_document(
         self,
