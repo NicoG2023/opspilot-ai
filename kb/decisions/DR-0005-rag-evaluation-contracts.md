@@ -25,7 +25,7 @@ I01 provides an authenticated, scope-filtered incident API. The next three track
 - Endpoint: `POST /api/v1/incidents/{incident_id}/reports`.
 - Request: `{"strategy": "baseline" | "rag"}`.
 - Response `IncidentReport`: `summary`, `hypotheses`, `abstained`, `missing_information`, `recommended_steps`, and `limitations`. `abstained` is an explicit boolean; evaluation must not infer abstention from free-text limitations.
-- Keep generation metadata out of the report JSON. Return it in `X-OpsPilot-*` response headers so an HTTP evaluation client can record it without changing the report contract.
+- Keep generation metadata out of the report JSON. Return `X-OpsPilot-Provider`, `X-OpsPilot-Model`, `X-OpsPilot-Prompt-Version`, `X-OpsPilot-Prompt-SHA256`, `X-OpsPilot-Reasoning-Effort`, `X-OpsPilot-Max-Output-Tokens`, `X-OpsPilot-Input-Tokens`, `X-OpsPilot-Output-Tokens`, and `X-OpsPilot-Elapsed-Ms` headers so an HTTP evaluation client can record it without changing the report contract.
 - Each hypothesis has a statement and zero or more evidence references. A reference is `{source_id, version, locator}`. Baseline receives no retrieved evidence and returns no references. RAG references must resolve to evidence actually returned by the scoped retriever.
 - Reports are not persisted as investigation runs in this increment. The route reuses the existing bearer authentication and scope-filtered incident lookup. Cross-scope incidents remain indistinguishable from missing incidents.
 - Incident text, documents, and model output are untrusted data. Scope filtering and citation validation run in deterministic code.
