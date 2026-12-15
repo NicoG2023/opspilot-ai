@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17
     environment:
       POSTGRES_DB: opspilot
       POSTGRES_USER: opspilot
@@ -16,7 +16,7 @@ services:
       retries: 15
 
   test-db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17
     profiles: [integration]
     environment:
       POSTGRES_DB: opspilot_test
