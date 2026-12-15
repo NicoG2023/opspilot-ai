@@ -134,6 +134,23 @@ def test_runtime_chunking_corpus_and_evidence_match_frozen_protocol(
         validate_evaluation_contract()
 
 
+def test_frozen_corpus_identity_is_shared_by_protocol_manifest_and_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = evaluation_runner.frozen_corpus_identity()
+
+    assert identity["source_id"] == RETRIEVAL_CONFIG["corpus_source_id"]
+    assert identity["path"] == "datasets/corpus/payments-synthetic.md"
+    assert identity["source_uri"] == identity["path"]
+    assert identity["version"] == RETRIEVAL_CONFIG["corpus_version"]
+
+    protocol = dict(PROTOCOL)
+    protocol["retrieval_config"] = dict(RETRIEVAL_CONFIG, corpus_source_id="wrong")
+    monkeypatch.setattr(evaluation_runner, "_protocol", lambda: protocol)
+    with pytest.raises(ValueError, match="identity does not match"):
+        evaluation_runner.frozen_corpus_identity()
+
+
 def test_conflicting_case_labels_are_derived_from_each_incident() -> None:
     cases = {case.case_id: case for case in load_cases(CASES)}
     expected = {

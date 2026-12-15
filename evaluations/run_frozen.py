@@ -21,6 +21,7 @@ from evaluations.runner import (
     PRICING_CHECKED_AT,
     PRICING_SOURCE_URL,
     ModelOutput,
+    frozen_corpus_identity,
     load_cases,
     model_output_from_api,
     run_paired,
@@ -55,7 +56,7 @@ def estimate_frozen_run() -> dict[str, object]:
         for case in load_cases(ROOT / "datasets" / "evaluation" / "cases.jsonl")
         if case.split == "test"
     ]
-    corpus = (ROOT / "datasets" / "corpus" / "payments-synthetic.md").read_text()
+    corpus = (ROOT / frozen_corpus_identity()["path"]).read_text()
     report_calls = len(cases) * 2
     input_tokens = report_calls * ESTIMATED_INPUT_TOKENS_PER_REPORT
     output_tokens = report_calls * 1024
@@ -138,14 +139,13 @@ def _run_frozen(output_dir: Path) -> None:
             "output_tokens": preflight.usage.output_tokens,
         }
 
-        corpus_text = (
-            ROOT / "datasets" / "corpus" / "payments-synthetic.md"
-        ).read_text()
+        corpus_identity = frozen_corpus_identity()
+        corpus_text = (ROOT / corpus_identity["path"]).read_text()
         embedding_result = ingestor.ingest(
             DocumentInput(
-                source_id="synthetic-runbook-payments-v1",
+                source_id=corpus_identity["source_id"],
                 scope_id=scope_id,
-                source_uri="datasets/corpus/payments-synthetic.md",
+                source_uri=corpus_identity["source_uri"],
                 license="Apache-2.0 synthetic",
                 captured_at=date.today(),
                 content=corpus_text,

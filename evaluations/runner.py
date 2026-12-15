@@ -33,32 +33,55 @@ def _protocol() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(PROTOCOL_PATH.read_text()))
 
 
-def validate_evaluation_contract() -> frozenset[Reference]:
-    """Fail before generation if the frozen corpus and retrieval contract drift."""
+def frozen_corpus_identity() -> dict[str, str]:
+    """Load corpus identity from the frozen manifest and verify protocol agreement."""
     protocol = _protocol()
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
     manifest = cast(
         dict[str, Any], json.loads((dataset_root / "manifest.json").read_text())
     )
     corpus_ref = manifest["corpus_references"][0]
-    corpus_path = (
-        PROTOCOL_PATH.parent.parent / "datasets" / "corpus" / "payments-synthetic.md"
-    )
+    path = corpus_ref["path"]
+    corpus_path = (PROTOCOL_PATH.parent.parent / path).resolve()
+    try:
+        corpus_path.relative_to(PROTOCOL_PATH.parent.parent.resolve())
+    except ValueError as exc:
+        raise ValueError("frozen corpus path must stay inside the repository") from exc
+    retrieval_config = protocol["retrieval_config"]
+    identity = {
+        "path": path,
+        "source_uri": corpus_ref["source_uri"],
+        "source_id": corpus_ref["source_id"],
+        "version": corpus_ref["version"],
+    }
+    if (
+        identity["path"] != retrieval_config["corpus_path"]
+        or identity["source_uri"] != retrieval_config["corpus_uri"]
+        or identity["source_id"] != retrieval_config["corpus_source_id"]
+        or identity["version"] != retrieval_config["corpus_version"]
+    ):
+        raise ValueError(
+            "frozen corpus identity does not match the evaluation protocol"
+        )
+    return identity
+
+
+def validate_evaluation_contract() -> frozenset[Reference]:
+    """Fail before generation if the frozen corpus and retrieval contract drift."""
+    protocol = _protocol()
+    dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
+    identity = frozen_corpus_identity()
+    corpus_path = (PROTOCOL_PATH.parent.parent / identity["path"]).resolve()
     corpus = corpus_path.read_text()
     version = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
     if CHUNKING_VERSION != protocol["retrieval_config"]["chunking_version"]:
         raise ValueError(
             "runtime chunking version does not match the evaluation protocol"
         )
-    if (
-        version != corpus_ref["version"]
-        or version != protocol["retrieval_config"]["corpus_version"]
-    ):
+    if version != identity["version"]:
         raise ValueError("frozen corpus hash does not match its manifest and protocol")
-    if corpus_ref["source_id"] != protocol["retrieval_config"]["corpus_source_id"]:
-        raise ValueError("frozen corpus source does not match the evaluation protocol")
     frozen_references = frozenset(
-        (corpus_ref["source_id"], version, chunk.locator)
+        (identity["source_id"], version, chunk.locator)
         for chunk in chunk_document(corpus)
     )
     locators = {reference[2] for reference in frozen_references}
@@ -66,7 +89,7 @@ def validate_evaluation_contract() -> frozenset[Reference]:
     for case in cases:
         for source_id, source_version, locator in case.relevant_evidence:
             if (
-                source_id != corpus_ref["source_id"]
+                source_id != identity["source_id"]
                 or source_version != version
                 or locator not in locators
             ):

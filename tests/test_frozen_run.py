@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+import evaluations.run_frozen as frozen_run
+import evaluations.runner as evaluation_runner
 from evaluations.run_frozen import ROOT, estimate_frozen_run, main
 
 
@@ -50,3 +52,17 @@ def test_real_frozen_run_rejects_result_key_inside_repository(monkeypatch) -> No
                 str(ROOT / "evaluations" / "results" / "private"),
             ]
         )
+
+
+def test_corpus_contract_drift_fails_before_provider_call(
+    monkeypatch, tmp_path
+) -> None:
+    protocol = json.loads((ROOT / "evaluations/protocol.json").read_text())
+    protocol["retrieval_config"]["corpus_source_id"] = "wrong-source"
+    monkeypatch.setattr(evaluation_runner, "_protocol", lambda: protocol)
+    monkeypatch.setattr(
+        frozen_run, "OpenAI", lambda **_kwargs: pytest.fail("provider was initialized")
+    )
+
+    with pytest.raises(ValueError, match="identity does not match"):
+        frozen_run._run_frozen(tmp_path)
