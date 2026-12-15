@@ -8,7 +8,7 @@ Fix the approved review findings in PRs #15, #16, and #17, then request independ
 
 ## Active tracks
 - A — [#15 baseline API PR](https://github.com/NicoG2023/opspilot-ai/pull/15), fixes in progress; owns API/report contract and OpenAI generation adapter. Worktree: `/tmp/opspilot-ai-a`.
-- B — [#16 local retrieval PR](https://github.com/NicoG2023/opspilot-ai/pull/16), fixes in progress; owns document persistence, pgvector/full-text retrieval, and retrieval tests. Follow-up issue covers concurrent-ingestion duplicate embedding calls. Worktree: `/tmp/opspilot-ai-b`.
+- B — [#16 local retrieval PR](https://github.com/NicoG2023/opspilot-ai/pull/16), fixes in progress; owns document persistence, pgvector/full-text retrieval, and retrieval tests. Concurrent-ingestion follow-up: [#18](https://github.com/NicoG2023/opspilot-ai/issues/18). Worktree: `/tmp/opspilot-ai-b`.
 - C — [#17 evaluation protocol PR](https://github.com/NicoG2023/opspilot-ai/pull/17), fixes in progress; owns `datasets/evaluation/` and `evaluations/`. Worktree: `/tmp/opspilot-ai-c`.
 - D — [#14 cited RAG report integration and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14); queued on A, B, C and explicit approval of the pre-run cost estimate.
 
