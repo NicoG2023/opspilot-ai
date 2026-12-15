@@ -176,6 +176,40 @@ def test_rag_uses_scoped_evidence_and_accepts_only_its_citations() -> None:
     assert responses.calls[0]["instructions"] == REPORT_INSTRUCTIONS
 
 
+def test_rag_filters_evidence_outside_the_frozen_corpus_before_generation() -> None:
+    frozen = EvidenceChunk(
+        "synthetic-runbook-payments-v1",
+        "a" * 64,
+        "lines:7-14",
+        "Frozen corpus evidence.",
+    )
+    foreign = EvidenceChunk(
+        "unapproved-source", "b" * 64, "lines:1-3", "Foreign evidence."
+    )
+
+    class ContaminatedRetriever:
+        def search_with_usage(
+            self, query: str, *, scope_id: str, top_k: int
+        ) -> tuple[list[EvidenceChunk], int]:
+            return [foreign, frozen], 20
+
+    responses = FakeResponses()
+    generator = llm.OpenAIReportGenerator(
+        SimpleNamespace(responses=responses),
+        retriever=ContaminatedRetriever(),
+        evidence_allowlist={
+            (frozen.source_id, frozen.version, frozen.locator),
+        },
+    )
+
+    result = generator.generate(incident(), strategy=ReportStrategy.RAG)
+
+    sent_input = str(responses.calls[0]["input"])
+    assert "Foreign evidence." not in sent_input
+    assert "unapproved-source" not in sent_input
+    assert result.retrieved_evidence == (frozen,)
+
+
 def test_rag_rejects_a_citation_not_returned_by_the_scoped_retriever() -> None:
     report = IncidentReport.model_validate(
         {

@@ -800,6 +800,37 @@ def test_real_run_rejects_store_header_that_differs_from_protocol(
         )
 
 
+def test_real_run_rejects_retrieved_evidence_outside_frozen_corpus(
+    tmp_path: Path,
+) -> None:
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    contaminated = replace(
+        real_pair(case),
+        rag=replace(
+            real_output("rag"),
+            retrieved_evidence=(
+                {
+                    "source_id": "unapproved-source",
+                    "version": "b" * 64,
+                    "locator": "lines:1-3",
+                },
+            ),
+        ),
+    )
+
+    with pytest.raises(ValueError, match="outside the frozen corpus"):
+        write_run(
+            tmp_path / "results" / "contaminated-evidence",
+            [contaminated],
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
+            commit="reviewed-commit",
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
+            real_execution=True,
+        )
+
+
 def test_real_run_rejects_labels_substituted_for_the_canonical_dataset(
     tmp_path: Path,
 ) -> None:

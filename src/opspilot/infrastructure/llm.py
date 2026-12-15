@@ -66,7 +66,13 @@ class OpenAIReportGenerator:
     """Generate baseline reports using only the pinned OpenAI model."""
 
     def __init__(
-        self, client: _Client | None = None, *, retriever: _Retriever | None = None
+        self,
+        client: _Client | None = None,
+        *,
+        retriever: _Retriever | None = None,
+        evidence_allowlist: set[tuple[str, str, str]]
+        | frozenset[tuple[str, str, str]]
+        | None = None,
     ) -> None:
         self._client = (
             client
@@ -79,6 +85,7 @@ class OpenAIReportGenerator:
         )
         self._owns_client = client is None
         self._retriever = retriever
+        self._evidence_allowlist = evidence_allowlist
 
     def close(self) -> None:
         close = getattr(self._client, "close", None)
@@ -110,6 +117,13 @@ class OpenAIReportGenerator:
                     scope_id=incident.scope_id,
                     top_k=5,
                 )
+                if self._evidence_allowlist is not None:
+                    evidence = tuple(
+                        item
+                        for item in evidence
+                        if (item.source_id, item.version, item.locator)
+                        in self._evidence_allowlist
+                    )
             model_input: dict[str, object] = dict(incident_input)
             if strategy is ReportStrategy.RAG:
                 model_input["evidence"] = [

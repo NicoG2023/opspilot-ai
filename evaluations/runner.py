@@ -33,7 +33,7 @@ def _protocol() -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(PROTOCOL_PATH.read_text()))
 
 
-def validate_evaluation_contract() -> None:
+def validate_evaluation_contract() -> frozenset[Reference]:
     """Fail before generation if the frozen corpus and retrieval contract drift."""
     protocol = _protocol()
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
@@ -57,7 +57,11 @@ def validate_evaluation_contract() -> None:
         raise ValueError("frozen corpus hash does not match its manifest and protocol")
     if corpus_ref["source_id"] != protocol["retrieval_config"]["corpus_source_id"]:
         raise ValueError("frozen corpus source does not match the evaluation protocol")
-    locators = {chunk.locator for chunk in chunk_document(corpus)}
+    frozen_references = frozenset(
+        (corpus_ref["source_id"], version, chunk.locator)
+        for chunk in chunk_document(corpus)
+    )
+    locators = {reference[2] for reference in frozen_references}
     cases = load_cases(dataset_root / "cases.jsonl")
     for case in cases:
         for source_id, source_version, locator in case.relevant_evidence:
@@ -69,6 +73,7 @@ def validate_evaluation_contract() -> None:
                 raise ValueError(
                     f"evaluation evidence for {case.case_id} does not resolve to the frozen corpus"
                 )
+    return frozen_references
 
 
 def generation_parameters_from_headers(
@@ -343,7 +348,9 @@ def _report_references(report: Mapping[str, object]) -> set[Reference]:
     return references
 
 
-def _validate_result_evidence(results: Sequence[PairResult]) -> None:
+def _validate_result_evidence(
+    results: Sequence[PairResult], allowed_references: frozenset[Reference]
+) -> None:
     for result in results:
         for strategy in ("baseline", "rag"):
             output = getattr(result, strategy)
@@ -361,8 +368,15 @@ def _validate_result_evidence(results: Sequence[PairResult]) -> None:
                     raise ValueError(
                         "baseline output cannot contain retrieved evidence or citations"
                     )
-            elif not cited.issubset(retrieved):
-                raise ValueError("RAG citation does not resolve to retrieved evidence")
+            else:
+                if not retrieved.issubset(allowed_references):
+                    raise ValueError(
+                        "RAG retrieved evidence is outside the frozen corpus"
+                    )
+                if not cited.issubset(retrieved):
+                    raise ValueError(
+                        "RAG citation does not resolve to retrieved evidence"
+                    )
 
 
 def _model_input(case: EvaluationCase) -> IncidentInput:
@@ -635,7 +649,7 @@ def summarize(
     )
     if frozen_test_complete:
         _validate_canonical_results(results)
-        _validate_result_evidence(results)
+        _validate_result_evidence(results, validate_evaluation_contract())
     summary: dict[str, object] = {
         "case_count": len(results),
         "complete": complete,
@@ -902,9 +916,9 @@ def write_run(
     if dict(retrieval_config) != protocol["retrieval_config"]:
         raise ValueError("retrieval config does not match the frozen protocol")
     _validate_real_run(results, real_execution=real_execution)
-    validate_evaluation_contract()
+    frozen_references = validate_evaluation_contract()
     _validate_canonical_results(results)
-    _validate_result_evidence(results)
+    _validate_result_evidence(results, frozen_references)
     metrics = summarize(results)
     strategy_metrics = cast(dict[str, dict[str, object]], metrics["strategies"])
     report_costs = [
@@ -1007,7 +1021,7 @@ def finalize_human_review(
 ) -> None:
     """Attach completed blinded human scores to an existing real run."""
     _validate_canonical_results(results)
-    _validate_result_evidence(results)
+    _validate_result_evidence(results, validate_evaluation_contract())
     scores_path = output_dir / "human-review-scores.json"
     if scores_path.exists():
         raise FileExistsError(f"human review already finalized: {scores_path}")

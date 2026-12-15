@@ -95,7 +95,7 @@ def estimate_frozen_run() -> dict[str, object]:
 
 
 def _run_frozen(output_dir: Path) -> None:
-    validate_evaluation_contract()
+    evidence_allowlist = validate_evaluation_contract()
     database_url = os.environ["DATABASE_URL"]
     bearer_token = os.environ["OPSPILOT_API_TOKEN"]
     scope_id = os.environ["OPSPILOT_SCOPE_ID"]
@@ -109,7 +109,11 @@ def _run_frozen(output_dir: Path) -> None:
     embedder = OpenAIEmbeddingProvider(cast(Any, client))
     ingestor = DocumentIngestor(knowledge_repository, embedder)
     retriever = LocalRetriever(knowledge_repository, embedder)
-    report_generator = OpenAIReportGenerator(cast(Any, client), retriever=retriever)
+    report_generator = OpenAIReportGenerator(
+        cast(Any, client),
+        retriever=retriever,
+        evidence_allowlist=evidence_allowlist,
+    )
     app = create_app(
         incident_repository,
         bearer_token=bearer_token,
