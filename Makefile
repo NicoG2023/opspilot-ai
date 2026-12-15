@@ -5,6 +5,7 @@ check:
 	uv run --locked ruff format --check .
 	uv run --locked ruff check .
 	uv run --locked mypy
+	uv run --locked mypy evaluations/runner.py
 	uv run --locked pytest -m "not integration"
 	uv build
 
