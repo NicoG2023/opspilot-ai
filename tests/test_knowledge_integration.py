@@ -1,4 +1,5 @@
 import hashlib
+import json
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -10,6 +11,8 @@ from time import monotonic, sleep
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
+from sqlalchemy.engine import Connection
+from sqlalchemy.pool import NullPool
 
 from opspilot.application.knowledge import DocumentInput, IndexedChunk, IngestionResult
 from opspilot.infrastructure.knowledge.chunking import CHUNKING_VERSION
@@ -236,6 +239,10 @@ def test_postgres_serializes_concurrent_ingestion_before_embedding(
                 vectors.append(vector)
             return vectors
 
+    knowledge_repository.dispose()
+    knowledge_repository._engine = create_engine(
+        integration_database_url, pool_size=2, max_overflow=0, pool_timeout=1
+    )
     embedder = BlockingEmbedder()
     ingestor = DocumentIngestor(knowledge_repository, embedder)
     document = source(
@@ -330,6 +337,32 @@ def test_postgres_releases_ingestion_lock_after_embedding_failure(
 
     with pytest.raises(RuntimeError, match="synthetic provider failure"):
         ingestor.ingest(document)
+
+    lock_key = json.dumps(
+        [
+            document.scope_id,
+            document.source_id,
+            hashlib.sha256(document.content.encode()).hexdigest(),
+            EMBEDDING_MODEL,
+            CHUNKING_VERSION,
+        ],
+        separators=(",", ":"),
+    )
+    engine = create_engine(integration_database_url, poolclass=NullPool)
+    try:
+        with engine.connect() as connection:
+            acquired = connection.scalar(
+                sql_text("SELECT pg_try_advisory_lock(hashtextextended(:key, 0))"),
+                {"key": lock_key},
+            )
+            assert acquired is True
+            connection.execute(
+                sql_text("SELECT pg_advisory_unlock(hashtextextended(:key, 0))"),
+                {"key": lock_key},
+            )
+            connection.commit()
+    finally:
+        engine.dispose()
     result = ingestor.ingest(document)
 
     engine = create_engine(integration_database_url)
@@ -344,6 +377,43 @@ def test_postgres_releases_ingestion_lock_after_embedding_failure(
     assert result.created is True
     assert embedder.attempts == 2
     assert document_count == 1
+
+
+@pytest.mark.integration
+def test_postgres_preserves_ingestion_error_when_unlock_fails(
+    knowledge_repository: SqlAlchemyKnowledgeRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_execute = Connection.execute
+    original_invalidate = Connection.invalidate
+    invalidated = False
+
+    def fail_unlock(
+        self: Connection, statement: object, *args: object, **kwargs: object
+    ):
+        if "pg_advisory_unlock" in str(statement):
+            raise RuntimeError("synthetic unlock failure")
+        return original_execute(self, statement, *args, **kwargs)
+
+    def record_invalidation(self: Connection, *args: object, **kwargs: object) -> None:
+        nonlocal invalidated
+        invalidated = True
+        original_invalidate(self, *args, **kwargs)
+
+    monkeypatch.setattr(Connection, "execute", fail_unlock)
+    monkeypatch.setattr(Connection, "invalidate", record_invalidation)
+    with (
+        pytest.raises(ValueError, match="synthetic ingestion failure"),
+        knowledge_repository.lock_document_ingestion(
+            scope_id="payments-team",
+            source_id="cleanup-error",
+            content_hash="content-hash",
+            embedding_model=EMBEDDING_MODEL,
+            chunking_version=CHUNKING_VERSION,
+        ),
+    ):
+        raise ValueError("synthetic ingestion failure")
+    assert invalidated
 
 
 @pytest.mark.integration

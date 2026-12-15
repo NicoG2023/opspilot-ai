@@ -1,6 +1,7 @@
 """PostgreSQL repository for scoped documents, chunks, and retrieval."""
 
 import json
+import sys
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from uuid import uuid4
@@ -8,6 +9,7 @@ from uuid import uuid4
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import bindparam, create_engine, select, text, update
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from opspilot.application.knowledge import (
     DocumentInput,
@@ -22,9 +24,11 @@ from opspilot.infrastructure.persistence.models import DocumentChunk, KnowledgeD
 class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
     def __init__(self, database_url: str) -> None:
         self._engine = create_engine(database_url)
+        self._lock_engine = create_engine(database_url, poolclass=NullPool)
 
     def dispose(self) -> None:
         self._engine.dispose()
+        self._lock_engine.dispose()
 
     @contextmanager
     def lock_document_ingestion(
@@ -40,7 +44,7 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
             [scope_id, source_id, content_hash, embedding_model, chunking_version],
             separators=(",", ":"),
         )
-        with self._engine.connect() as connection:
+        with self._lock_engine.connect() as connection:
             acquired = False
             try:
                 connection.execute(
@@ -51,6 +55,7 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
                 connection.commit()
                 yield
             finally:
+                active_error = sys.exception()
                 if acquired:
                     try:
                         connection.execute(
@@ -63,7 +68,8 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
                         connection.commit()
                     except Exception:
                         connection.invalidate()
-                        raise
+                        if active_error is None:
+                            raise
 
     def has_document(
         self,
