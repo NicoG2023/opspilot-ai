@@ -48,6 +48,8 @@ Apply this lesson whenever the owner asks to plan, create, split, reprioritize, 
 
 For parallel tracks, check both file overlap and shared contracts. Independent tracks have disjoint file ownership and no contract dependency. If tracks overlap textually or semantically, document the conflict and merge order in the affected issues before implementation starts. Prefer running work in parallel and sequencing only the merges when adaptation is understood; serialize implementation only when an unresolved design would make parallel work unsafe or wasteful.
 
+The orchestrator owns coordination of shared contracts and project documents: keep one concise contract matrix with exact producer/consumer values, versioning, and invalidation behavior, and route edits through one owner. Once a track meets its own gates and any required predecessor has merged, publish and review it without waiting for unrelated tracks. The orchestrator consolidates external review findings across tracks into one ledger for the owner's disposition.
+
 ## Source
 
 - [Agentic Engineering 101, Module 5: Divide work into tracks](https://github.com/theam/agentic-engineering-101/blob/bb4ee65c85067a6c7c05bef90f82ddf3dab50c1b/content/es/05-decompose-into-tracks/README.md), reviewed 2026-12-13.

@@ -6,6 +6,8 @@ Review in a fresh context, separate from the implementation session. Start from 
 
 Review the shape of every diff: files, dependencies, configuration, and tests added, removed, or rewritten. Read migrations, authorization, data isolation, and irreversible operations line by line. For other code, follow changed behavior into its callers and tests. Treat reviewer comments as claims; verify them against the code and run a focused check when useful. Report findings with a concrete failing scenario and evidence, not speculation or style preferences. An empty review is valid.
 
+For changed contracts or derived data, trace effects through consumers and previously stored records; a clean database or producer-only test can hide stale data or a broken consumer. Independent review means a fresh context with no implementation-session assumptions; it does not require a different GitHub account.
+
 ## PR states and merge gate
 
 - **Implementation complete:** the acceptance criteria are implemented and checks have evidence. The implementer has critically reviewed the diff. This is not independent review.
@@ -28,6 +30,8 @@ Keep one ledger row per finding:
 - **ASK** means the scope or truth is unclear; pause that finding for the owner. It is not a fourth verdict.
 
 Do not edit code or post review comments during triage. Show the ledger for a human decision first. After the owner approves fixes, group FIX_NOW changes into one round, recheck adjacent paths and regressions, and re-review the changed behavior. Stop when no P0/P1 findings remain; do not keep expanding scope with low-priority observations. The owner decides integration.
+
+For parallel PRs, the orchestrator prepares one consolidated ledger that preserves each source finding and proposed disposition, then presents it for owner approval before delegating fixes.
 
 ## Source
 
