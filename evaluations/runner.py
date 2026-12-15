@@ -5,17 +5,23 @@ from __future__ import annotations
 import json
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean
-from typing import Literal
+from typing import Any, Literal, cast
 
 type Strategy = Literal["baseline", "rag"]
 type ExecutionMode = Literal["offline", "real"]
 type CostBasis = Literal["actual", "estimated"]
+type CaseType = Literal["answerable", "insufficient", "conflicting"]
 type Reference = tuple[str, str, str]
 type IncidentInput = dict[str, str]
+PROTOCOL_PATH = Path(__file__).with_name("protocol.json")
+
+
+def _protocol() -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(PROTOCOL_PATH.read_text()))
 
 
 @dataclass(frozen=True)
@@ -23,6 +29,7 @@ class EvaluationCase:
     case_id: str
     split: Literal["dev", "test"]
     family: str
+    case_type: CaseType
     incident: IncidentInput
     answerable: bool
     expected_abstention: bool
@@ -40,6 +47,11 @@ class ModelOutput:
     cost_basis: CostBasis | None = None
     elapsed_ms: float | None = None
     execution_mode: ExecutionMode = "offline"
+    provider: str | None = None
+    model: str | None = None
+    prompt_version: str | None = None
+    prompt_sha256: str | None = None
+    generation_parameters: Mapping[str, str | int | bool] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -52,6 +64,10 @@ class PairResult:
     failures: tuple[str, ...] = ()
     split: Literal["dev", "test"] = "test"
     incident: IncidentInput | None = None
+    family: str = "unknown"
+    case_type: CaseType = "answerable"
+    answerable: bool = True
+    reference_facts: tuple[str, ...] = ()
 
 
 def load_cases(path: Path) -> list[EvaluationCase]:
@@ -65,6 +81,7 @@ def load_cases(path: Path) -> list[EvaluationCase]:
             case_id = row["case_id"]
             split = row["split"]
             family = row["family"]
+            case_type = row["case_type"]
             incident = row["incident"]
             if (
                 not isinstance(case_id, str)
@@ -74,6 +91,8 @@ def load_cases(path: Path) -> list[EvaluationCase]:
                 raise ValueError("invalid case_id or split")
             if not isinstance(family, str) or not family:
                 raise ValueError("family must be non-empty text")
+            if case_type not in {"answerable", "insufficient", "conflicting"}:
+                raise ValueError("invalid case_type")
             if case_id in seen:
                 raise ValueError(f"duplicate case_id {case_id!r}")
             if not isinstance(incident, dict) or not incident:
@@ -84,6 +103,10 @@ def load_cases(path: Path) -> list[EvaluationCase]:
                 row["expected_abstention"], bool
             ):
                 raise TypeError("answerable and expected_abstention must be booleans")
+            if (case_type == "answerable") != row["answerable"]:
+                raise ValueError("case_type and answerable label disagree")
+            if (case_type != "answerable") != row["expected_abstention"]:
+                raise ValueError("case_type and expected_abstention label disagree")
             if not isinstance(row["reference_facts"], list) or any(
                 not isinstance(fact, str) for fact in row["reference_facts"]
             ):
@@ -105,6 +128,7 @@ def load_cases(path: Path) -> list[EvaluationCase]:
                     case_id=case_id,
                     split=split,
                     family=family,
+                    case_type=case_type,
                     incident=incident,
                     answerable=row["answerable"],
                     expected_abstention=row["expected_abstention"],
@@ -154,7 +178,11 @@ def run_paired(
         results.append(
             PairResult(
                 case_id=case.case_id,
+                family=case.family,
+                case_type=case.case_type,
+                answerable=case.answerable,
                 expected_abstention=case.expected_abstention,
+                reference_facts=case.reference_facts,
                 relevant_evidence=case.relevant_evidence,
                 baseline=outputs["baseline"],
                 rag=outputs["rag"],
@@ -169,30 +197,76 @@ def run_paired(
 def create_blinded_review(
     results: Sequence[PairResult], *, seed: int = 0
 ) -> tuple[list[dict[str, object]], dict[str, dict[str, str]]]:
-    """Build shuffled single-report packets and a separate private scoring key."""
-    packets: list[tuple[str, str, IncidentInput, Mapping[str, object] | None]] = []
+    """Build shuffled correctness packets without citations and a private key."""
+    packets: list[
+        tuple[
+            str,
+            str,
+            IncidentInput,
+            tuple[str, ...],
+            bool,
+            Mapping[str, object],
+            str,
+        ]
+    ] = []
     for result in results:
         if result.incident is None:
             raise ValueError(f"missing incident input for {result.case_id}")
         for strategy in ("baseline", "rag"):
             output = getattr(result, strategy)
+            if output is None:
+                continue
+            report = dict(output.report)
+            hypotheses = report.get("hypotheses", [])
+            if isinstance(hypotheses, list):
+                report["hypotheses"] = [
+                    {
+                        key: value
+                        for key, value in hypothesis.items()
+                        if key != "evidence"
+                    }
+                    if isinstance(hypothesis, dict)
+                    else hypothesis
+                    for hypothesis in hypotheses
+                ]
             packets.append(
                 (
                     result.case_id,
                     strategy,
                     result.incident,
-                    output.report if output is not None else None,
+                    result.reference_facts,
+                    result.expected_abstention,
+                    report,
+                    result.split,
                 )
             )
     random.Random(seed).shuffle(packets)
     review_rows: list[dict[str, object]] = []
     review_key: dict[str, dict[str, str]] = {}
-    for index, (case_id, strategy, incident, report) in enumerate(packets, start=1):
+    for index, (
+        case_id,
+        strategy,
+        incident,
+        reference_facts,
+        expected_abstention,
+        packet_report,
+        split,
+    ) in enumerate(packets, start=1):
         review_id = f"review-{index:03d}"
         review_rows.append(
-            {"review_id": review_id, "incident": incident, "report": report}
+            {
+                "review_id": review_id,
+                "incident": incident,
+                "reference_facts": list(reference_facts),
+                "expected_abstention": expected_abstention,
+                "report": packet_report,
+            }
         )
-        review_key[review_id] = {"case_id": case_id, "strategy": strategy}
+        review_key[review_id] = {
+            "case_id": case_id,
+            "strategy": strategy,
+            "split": split,
+        }
     return review_rows, review_key
 
 
@@ -202,8 +276,12 @@ def human_scores_from_blind_review(
 ) -> dict[tuple[str, Strategy], bool]:
     if review_key.keys() != review_scores.keys():
         raise ValueError("every blind review packet must have exactly one score")
+    if any(type(score) is not bool for score in review_scores.values()):
+        raise TypeError("human review scores must be booleans")
     return {
-        (reference["case_id"], reference["strategy"]): review_scores[review_id]
+        (reference["case_id"], cast(Strategy, reference["strategy"])): review_scores[
+            review_id
+        ]
         for review_id, reference in review_key.items()
     }
 
@@ -221,7 +299,16 @@ def recall_at_k(
         raise ValueError("k must be positive")
     if not relevant:
         return None
-    return len(set(relevant) & _references(retrieved[:k])) / len(set(relevant))
+    top_references: list[Reference] = []
+    seen: set[Reference] = set()
+    for item in retrieved:
+        reference = (item["source_id"], item["version"], item["locator"])
+        if reference not in seen:
+            seen.add(reference)
+            top_references.append(reference)
+            if len(top_references) == k:
+                break
+    return len(set(relevant) & set(top_references)) / len(set(relevant))
 
 
 def citation_validity(
@@ -241,23 +328,32 @@ def citation_validity(
     if not citations:
         return None
     valid = _references(retrieved)
-    resolved = 0
+    valid_citations: set[Reference] = set()
+    invalid_citations: set[Reference] = set()
+    malformed_count = 0
     for citation in citations:
-        if (
-            isinstance(citation, dict)
-            and all(
-                isinstance(citation.get(key), str)
-                for key in ("source_id", "version", "locator")
-            )
-            and _references([citation]).issubset(valid)
+        if isinstance(citation, dict) and all(
+            isinstance(citation.get(key), str)
+            for key in ("source_id", "version", "locator")
         ):
-            resolved += 1
-    return resolved / len(citations)
+            reference = (
+                citation["source_id"],
+                citation["version"],
+                citation["locator"],
+            )
+            if reference in valid:
+                valid_citations.add(reference)
+            else:
+                invalid_citations.add(reference)
+        else:
+            malformed_count += 1
+    unique_count = len(valid_citations) + len(invalid_citations) + malformed_count
+    return len(valid_citations) / unique_count if unique_count else None
 
 
-def _abstained(output: ModelOutput | None) -> bool:
+def _abstained(output: ModelOutput | None) -> bool | None:
     if output is None:
-        return False
+        return None
     value = output.report.get("abstained")
     if not isinstance(value, bool):
         raise TypeError("report must include a boolean 'abstained' field")
@@ -265,14 +361,22 @@ def _abstained(output: ModelOutput | None) -> bool:
 
 
 def _abstention_metrics(
-    expected: Sequence[bool], predicted: Sequence[bool]
-) -> dict[str, float | None]:
-    tp = sum(e and p for e, p in zip(expected, predicted, strict=True))
-    fp = sum(not e and p for e, p in zip(expected, predicted, strict=True))
-    fn = sum(e and not p for e, p in zip(expected, predicted, strict=True))
+    expected: Sequence[bool], predicted: Sequence[bool | None]
+) -> dict[str, float | int | None]:
+    valid = [
+        (want, got)
+        for want, got in zip(expected, predicted, strict=True)
+        if got is not None
+    ]
+    if not valid:
+        return {"precision": None, "recall": None, "scored_reports": 0}
+    tp = sum(e and p for e, p in valid)
+    fp = sum(not e and p for e, p in valid)
+    fn = sum(e and not p for e, p in valid)
     return {
         "precision": tp / (tp + fp) if tp + fp else None,
         "recall": tp / (tp + fn) if tp + fn else None,
+        "scored_reports": len(valid),
     }
 
 
@@ -307,12 +411,16 @@ def summarize(
     *,
     _include_splits: bool = True,
 ) -> dict[str, object]:
+    complete = bool(results) and all(
+        result.baseline is not None and result.rag is not None for result in results
+    )
     summary: dict[str, object] = {
         "case_count": len(results),
+        "complete": complete,
         "failures": sum(len(result.failures) for result in results),
         "strategies": {},
     }
-    strategies: dict[str, object] = {}
+    strategies: dict[str, dict[str, Any]] = {}
     for strategy in ("baseline", "rag"):
         outputs = [getattr(result, strategy) for result in results]
         predicted = [_abstained(output) for output in outputs]
@@ -359,32 +467,53 @@ def summarize(
             (result.case_id, strategy)
             for result in results
             for strategy in ("baseline", "rag")
+            if getattr(result, strategy) is not None
         }
         missing_reviews = expected_reviews - human_correctness.keys()
-        if missing_reviews:
-            raise ValueError(f"missing human review scores: {sorted(missing_reviews)}")
-        baseline = [float(human_correctness[(r.case_id, "baseline")]) for r in results]
-        rag = [float(human_correctness[(r.case_id, "rag")]) for r in results]
+        extra_reviews = human_correctness.keys() - expected_reviews
+        if missing_reviews or extra_reviews:
+            raise ValueError(
+                "human review scores do not match generated reports: "
+                f"missing={sorted(missing_reviews)}, extra={sorted(extra_reviews)}"
+            )
+        paired_results = [
+            r
+            for r in results
+            if r.baseline is not None
+            and r.rag is not None
+            and (r.case_id, "baseline") in human_correctness
+            and (r.case_id, "rag") in human_correctness
+        ]
+        baseline = [
+            float(human_correctness[(r.case_id, "baseline")]) for r in paired_results
+        ]
+        rag = [float(human_correctness[(r.case_id, "rag")]) for r in paired_results]
         deltas = [right - left for left, right in zip(baseline, rag, strict=True)]
         interval = _bootstrap_interval(deltas)
         baseline_abstention = strategies["baseline"]["abstention"]
         rag_abstention = strategies["rag"]["abstention"]
-        abstention_not_worse = all(
+        abstention_not_worse = complete and all(
             baseline_abstention[metric] is not None
             and rag_abstention[metric] is not None
             and rag_abstention[metric] >= baseline_abstention[metric]
             for metric in ("precision", "recall")
         )
-        paired_difference = mean(deltas) if deltas else None
+        paired_difference = mean(deltas) * 100 if deltas else None
+        interval_pp = (
+            [value * 100 for value in interval] if interval is not None else None
+        )
         summary["human_correctness"] = {
             "baseline_pass_rate": mean(baseline) if baseline else None,
             "rag_pass_rate": mean(rag) if rag else None,
-            "paired_difference": paired_difference,
-            "bootstrap_95_ci": list(interval) if interval is not None else None,
-            "minimum_improvement": 0.10,
+            "paired_difference_percentage_points": paired_difference,
+            "bootstrap_95_ci_percentage_points": interval_pp,
+            "minimum_improvement_percentage_points": 10,
             "abstention_not_worse": abstention_not_worse,
-            "target_met": paired_difference is not None
-            and paired_difference >= 0.10
+            "target_met": _include_splits
+            and complete
+            and len(paired_results) == len(results)
+            and paired_difference is not None
+            and paired_difference >= 10
             and abstention_not_worse,
         }
     if _include_splits:
@@ -403,7 +532,43 @@ def summarize(
             )
             for split in splits
         }
+        families = sorted({result.family for result in results})
+        summary["by_family"] = {
+            family: summarize(
+                [result for result in results if result.family == family],
+                _scores_for_results(human_correctness, results, family=family),
+                _include_splits=False,
+            )
+            for family in families
+        }
+        case_types = sorted({result.case_type for result in results})
+        summary["by_case_type"] = {
+            case_type: summarize(
+                [result for result in results if result.case_type == case_type],
+                _scores_for_results(human_correctness, results, case_type=case_type),
+                _include_splits=False,
+            )
+            for case_type in case_types
+        }
     return summary
+
+
+def _scores_for_results(
+    scores: Mapping[tuple[str, Strategy], bool] | None,
+    results: Sequence[PairResult],
+    *,
+    family: str | None = None,
+    case_type: CaseType | None = None,
+) -> dict[tuple[str, Strategy], bool] | None:
+    if scores is None:
+        return None
+    ids = {
+        result.case_id
+        for result in results
+        if (family is None or result.family == family)
+        and (case_type is None or result.case_type == case_type)
+    }
+    return {key: value for key, value in scores.items() if key[0] in ids}
 
 
 def _mean_optional(values: Sequence[float | None]) -> float | None:
@@ -440,6 +605,50 @@ def _validate_real_run(results: Sequence[PairResult], *, real_execution: bool) -
                     )
             elif output.execution_mode != "real":
                 raise ValueError("result artifacts cannot include offline outputs")
+            elif not all(
+                (
+                    output.provider,
+                    output.model,
+                    output.prompt_version,
+                    output.prompt_sha256,
+                    output.generation_parameters,
+                )
+            ):
+                raise ValueError("real outputs must include generation metadata")
+
+
+def _generation_metadata(
+    results: Sequence[PairResult], strategy: Strategy
+) -> dict[str, object] | None:
+    outputs = [
+        output
+        for result in results
+        if (output := getattr(result, strategy)) is not None
+    ]
+    if not outputs:
+        return None
+    metadata = {
+        "provider": outputs[0].provider,
+        "model": outputs[0].model,
+        "prompt_version": outputs[0].prompt_version,
+        "prompt_sha256": outputs[0].prompt_sha256,
+        "generation_parameters": dict(outputs[0].generation_parameters),
+    }
+    prompt_hash = str(metadata["prompt_sha256"])
+    if len(prompt_hash) != 64 or any(
+        char not in "0123456789abcdef" for char in prompt_hash
+    ):
+        raise ValueError("prompt_sha256 must be a lowercase SHA-256 digest")
+    if any(
+        output.provider != metadata["provider"]
+        or output.model != metadata["model"]
+        or output.prompt_version != metadata["prompt_version"]
+        or output.prompt_sha256 != metadata["prompt_sha256"]
+        or dict(output.generation_parameters) != metadata["generation_parameters"]
+        for output in outputs[1:]
+    ):
+        raise ValueError(f"{strategy} generation metadata changed within the run")
+    return metadata
 
 
 def write_run(
@@ -449,16 +658,53 @@ def write_run(
     dataset_version: str,
     protocol_version: str,
     commit: str,
-    prompt_version: str,
     corpus_version: str,
     retrieval_config: Mapping[str, object],
     embedding_usage: Mapping[str, int | float | str] | None = None,
     real_execution: bool = False,
 ) -> None:
     """Write only real caller-supplied run outputs; never overwrite artifacts."""
+    protocol = _protocol()
+    if dataset_version != protocol["dataset_version"]:
+        raise ValueError("dataset version does not match the frozen protocol")
+    if protocol_version != protocol["protocol_version"]:
+        raise ValueError("protocol version does not match the frozen protocol")
+    if corpus_version != protocol["retrieval_config"]["corpus_version"]:
+        raise ValueError("corpus version does not match the frozen protocol")
+    if dict(retrieval_config) != protocol["retrieval_config"]:
+        raise ValueError("retrieval config does not match the frozen protocol")
     _validate_real_run(results, real_execution=real_execution)
     metrics = summarize(results)
     review_rows, review_key = create_blinded_review(results)
+    generation = {
+        strategy: _generation_metadata(results, strategy)
+        for strategy in ("baseline", "rag")
+    }
+    for strategy in ("baseline", "rag"):
+        metadata = generation[strategy]
+        if metadata is not None:
+            if metadata["provider"] != protocol["provider"]:
+                raise ValueError("generation provider does not match the protocol")
+            if metadata["model"] != protocol["model"]:
+                raise ValueError("generation model does not match the protocol")
+            if metadata["prompt_version"] != protocol["prompt_versions"][strategy]:
+                raise ValueError("prompt version does not match the protocol")
+            if metadata["prompt_sha256"] != protocol["prompt_versions"]["sha256"]:
+                raise ValueError("prompt hash does not match the protocol")
+            if metadata["generation_parameters"] != protocol["generation_parameters"]:
+                raise ValueError("generation parameters do not match the protocol")
+    baseline_metadata = generation["baseline"]
+    rag_metadata = generation["rag"]
+    if baseline_metadata is not None and rag_metadata is not None:
+        for name in (
+            "provider",
+            "model",
+            "prompt_version",
+            "prompt_sha256",
+            "generation_parameters",
+        ):
+            if baseline_metadata[name] != rag_metadata[name]:
+                raise ValueError(f"baseline and RAG differ in {name}")
     output_dir.mkdir(parents=True, exist_ok=False)
     manifest = {
         "run_id": output_dir.name,
@@ -466,10 +712,8 @@ def write_run(
         "protocol_version": protocol_version,
         "executed_at": datetime.now(UTC).isoformat(),
         "commit": commit,
-        "provider": "openai",
-        "model": "gpt-6-luna",
-        "embedding_model": "text-embedding-3-small",
-        "prompt_version": prompt_version,
+        "embedding_model": protocol["embedding_model"],
+        "generation": generation,
         "corpus_version": corpus_version,
         "retrieval_config": dict(retrieval_config),
         "embedding_usage": dict(embedding_usage or {}),
@@ -508,6 +752,39 @@ def finalize_human_review(
     if scores_path.exists():
         raise FileExistsError(f"human review already finalized: {scores_path}")
     review_key = json.loads((output_dir / "human-review-key.json").read_text())
+    case_rows = [
+        json.loads(line)
+        for line in (output_dir / "cases.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    expected_cases = {(row["case_id"], row["split"]) for row in case_rows}
+    result_cases = {(result.case_id, result.split) for result in results}
+    if result_cases != expected_cases or len(results) != len(case_rows):
+        raise ValueError("results do not match the recorded run cases and split")
+    result_by_id = {(result.case_id, result.split): result for result in results}
+    review_records = [
+        (value["case_id"], value["split"], value["strategy"])
+        for value in review_key.values()
+    ]
+    expected_reviews = {
+        (result.case_id, result.split, strategy)
+        for result in results
+        for strategy in ("baseline", "rag")
+        if getattr(result, strategy) is not None
+    }
+    actual_reviews = set(review_records)
+    if actual_reviews != expected_reviews or len(review_records) != len(actual_reviews):
+        raise ValueError("review key does not match generated run outputs")
+    if any(
+        (value["case_id"], value["split"]) not in result_by_id
+        for value in review_key.values()
+    ):
+        raise ValueError("review key references cases outside the recorded run")
+    persisted_by_id = {(row["case_id"], row["split"]): row for row in case_rows}
+    for result in results:
+        key = (result.case_id, result.split)
+        if json.loads(json.dumps(asdict(result))) != persisted_by_id[key]:
+            raise ValueError("results differ from the recorded run outputs")
     correctness = human_scores_from_blind_review(review_key, review_scores)
     manifest_path = output_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text())

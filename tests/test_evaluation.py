@@ -1,5 +1,6 @@
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from evaluations.runner import (
     _validate_real_run,
     citation_validity,
     create_blinded_review,
+    finalize_human_review,
     human_scores_from_blind_review,
     load_cases,
     recall_at_k,
@@ -22,6 +24,53 @@ from evaluations.runner import (
 )
 
 CASES = ROOT / "datasets/evaluation/cases.jsonl"
+PROTOCOL = json.loads((ROOT / "evaluations/protocol.json").read_text())
+RETRIEVAL_CONFIG = PROTOCOL["retrieval_config"]
+CORPUS_VERSION = RETRIEVAL_CONFIG["corpus_version"]
+
+
+def real_output(strategy: str) -> ModelOutput:
+    return ModelOutput(
+        report={
+            "abstained": False,
+            "hypotheses": [
+                {
+                    "statement": "diagnostic hypothesis",
+                    "evidence": (
+                        [
+                            {
+                                "source_id": "runbook",
+                                "version": "hash",
+                                "locator": "lines:7-14",
+                            }
+                        ]
+                        if strategy == "rag"
+                        else []
+                    ),
+                }
+            ],
+        },
+        retrieved_evidence=(
+            ({"source_id": "runbook", "version": "hash", "locator": "lines:7-14"},)
+            if strategy == "rag"
+            else ()
+        ),
+        execution_mode="real",
+        provider="openai",
+        model="gpt-6-luna",
+        prompt_version="report-v1",
+        prompt_sha256="f654ebbde9768b883e739fc240124222bf71b655458beb69e410923241c82bd5",
+        generation_parameters={
+            "reasoning_effort": "low",
+            "max_output_tokens": 1024,
+            "store": False,
+        },
+        input_tokens=100,
+        output_tokens=50,
+        cost_usd=0.000035,
+        cost_basis="actual",
+        elapsed_ms=25,
+    )
 
 
 def test_dataset_has_versioned_splits_and_no_family_leakage() -> None:
@@ -33,36 +82,76 @@ def test_dataset_has_versioned_splits_and_no_family_leakage() -> None:
     assert {case.family for case in cases if case.split == "dev"}.isdisjoint(
         case.family for case in cases if case.split == "test"
     )
+    assert {case.family for case in cases if case.split == "test"} == {
+        "test-dependency-timeout",
+        "test-insufficient-evidence",
+        "test-conflicting-signals",
+    }
     assert any(case.answerable for case in cases)
     assert any(case.expected_abstention for case in cases)
     assert any(len(case.relevant_evidence) > 1 for case in cases)
+    assert {
+        kind: sum(case.split == "dev" and case.case_type == kind for case in cases)
+        for kind in ("answerable", "insufficient", "conflicting")
+    } == {"answerable": 7, "insufficient": 7, "conflicting": 6}
 
 
-def test_dataset_locators_match_plain_retriever_headings() -> None:
-    expected = {
-        "Database connection pool exhaustion",
-        "Deployment readiness checks",
-        "Dependency outage",
-    }
+def test_dataset_evidence_uses_content_hash_and_unambiguous_section_locators() -> None:
+    expected = {"lines:7-14", "lines:16-22", "lines:24-31"}
+    expected_version = (
+        "a241a1fd6570879d979bf440d2a85daefa0f7d9b40e7b37c4350a3349e6f7dae"
+    )
     manifest = json.loads((ROOT / "datasets/evaluation/manifest.json").read_text())
     manifest_locators = set(manifest["corpus_references"][0]["locators"])
-    case_locators = {
-        locator
+    references = {
+        (source_id, version, locator)
         for case in load_cases(CASES)
-        for _source_id, _version, locator in case.relevant_evidence
+        for source_id, version, locator in case.relevant_evidence
     }
 
     assert manifest_locators == expected
-    assert case_locators == expected
-    assert all(not locator.startswith("#") for locator in case_locators)
+    assert {locator for _source, _version, locator in references} == expected
+    assert all(version == expected_version for _source, version, _loc in references)
+    assert manifest["corpus_references"][0]["version"] == expected_version
+
+
+def test_conflicting_case_labels_are_derived_from_each_incident() -> None:
+    cases = {case.case_id: case for case in load_cases(CASES)}
+    expected = {
+        "test-conflicting-signals-01-pool-vs-ready": {"lines:7-14", "lines:16-22"},
+        "test-conflicting-signals-02-dependency-vs-db": {"lines:7-14", "lines:24-31"},
+        "test-conflicting-signals-03-ready-vs-probe": {"lines:16-22"},
+        "test-conflicting-signals-04-latency-vs-timeout": {"lines:24-31"},
+        "test-conflicting-signals-05-pool-vs-db-limit": {"lines:7-14"},
+        "test-conflicting-signals-06-release-vs-config": {"lines:16-22"},
+        "test-conflicting-signals-07-regional-split": {"lines:24-31"},
+        "test-conflicting-signals-08-two-errors": {"lines:16-22", "lines:24-31"},
+        "test-conflicting-signals-09-recovery-disagreement": {"lines:16-22"},
+        "test-conflicting-signals-10-healthy-vs-errors": {"lines:24-31"},
+    }
+    for case_id, locators in expected.items():
+        assert {
+            reference[2] for reference in cases[case_id].relevant_evidence
+        } == locators
 
 
 def test_protocol_pins_models_budget_and_paired_gate() -> None:
-    protocol = json.loads((ROOT / "evaluations/protocol.json").read_text())
+    protocol = PROTOCOL
 
     assert protocol["model"] == "gpt-6-luna"
     assert protocol["embedding_model"] == "text-embedding-3-small"
-    assert protocol["primary_metric"]["minimum_rag_improvement"] == 0.1
+    assert protocol["primary_metric"]["minimum_rag_improvement_percentage_points"] == 10
+    assert protocol["generation_parameters"] == {
+        "reasoning_effort": "low",
+        "max_output_tokens": 1024,
+        "store": False,
+    }
+    assert protocol["prompt_versions"]["baseline"] == "report-v1"
+    assert protocol["prompt_versions"]["rag"] == "report-v1"
+    assert protocol["prompt_versions"]["sha256"] == (
+        "f654ebbde9768b883e739fc240124222bf71b655458beb69e410923241c82bd5"
+    )
+    assert protocol["retrieval_config"]["top_k"] == 5
     assert (
         "precision and recall must both"
         in protocol["primary_metric"]["abstention_gate"]
@@ -80,6 +169,7 @@ def test_dataset_rejects_family_overlap(tmp_path: Path) -> None:
         "case_id": "dev-1",
         "split": "dev",
         "family": "same-family",
+        "case_type": "answerable",
         "incident": {"description": "synthetic"},
         "answerable": True,
         "expected_abstention": False,
@@ -103,6 +193,7 @@ def test_dataset_rejects_incomplete_evidence_reference(tmp_path: Path) -> None:
         "case_id": "dev-1",
         "split": "dev",
         "family": "dev-family",
+        "case_type": "answerable",
         "incident": {"description": "synthetic"},
         "answerable": True,
         "expected_abstention": False,
@@ -149,14 +240,40 @@ def test_blind_review_hides_case_and_strategy_then_maps_scores() -> None:
     result = run_paired(
         [case],
         lambda _incident, _strategy: ModelOutput(
-            report={"abstained": False, "hypotheses": []}
+            report={
+                "abstained": False,
+                "hypotheses": [
+                    {"statement": "cause", "evidence": [{"source_id": "secret"}]}
+                ],
+            }
         ),
     )[0]
 
     packets, key = create_blinded_review([result], seed=7)
 
     assert len(packets) == 2
-    assert all(set(packet) == {"review_id", "incident", "report"} for packet in packets)
+    assert all(
+        set(packet)
+        == {
+            "review_id",
+            "incident",
+            "reference_facts",
+            "expected_abstention",
+            "report",
+        }
+        for packet in packets
+    )
+    assert all(
+        "evidence" not in hypothesis
+        for packet in packets
+        for hypothesis in packet["report"]["hypotheses"]
+    )
+    assert all(
+        packet["reference_facts"] == list(case.reference_facts) for packet in packets
+    )
+    assert all(
+        packet["expected_abstention"] == case.expected_abstention for packet in packets
+    )
     assert {reference["strategy"] for reference in key.values()} == {
         "baseline",
         "rag",
@@ -182,6 +299,29 @@ def test_paired_runner_records_strategy_failures_without_stopping() -> None:
     assert result.rag is not None
     assert result.failures == ("baseline: TimeoutError",)
     assert "secret error detail" not in str(result.failures)
+    summary = summarize([result])
+    assert summary["complete"] is False
+    assert summary["strategies"]["baseline"]["abstention"] == {
+        "precision": None,
+        "recall": None,
+        "scored_reports": 0,
+    }
+
+
+def test_incomplete_run_cannot_meet_human_correctness_gate() -> None:
+    result = PairResult(
+        case_id="case-1",
+        expected_abstention=False,
+        relevant_evidence=(),
+        baseline=ModelOutput(report={"abstained": False, "hypotheses": []}),
+        rag=None,
+        failures=("rag: TimeoutError",),
+    )
+    summary = summarize([result], {("case-1", "baseline"): True})
+
+    assert summary["complete"] is False
+    assert summary["human_correctness"]["target_met"] is False
+    assert summary["human_correctness"]["paired_difference_percentage_points"] is None
 
 
 def test_recall_at_five_uses_stable_source_locators() -> None:
@@ -195,6 +335,16 @@ def test_recall_at_five_uses_stable_source_locators() -> None:
     assert recall_at_k([], retrieved) is None
     with pytest.raises(ValueError, match="positive"):
         recall_at_k([target], retrieved, k=0)
+
+
+def test_recall_at_k_counts_unique_section_evidence_not_chunks() -> None:
+    first = {"source_id": "runbook", "version": "hash", "locator": "lines:7-14"}
+    second = {"source_id": "runbook", "version": "hash", "locator": "lines:16-22"}
+
+    assert (
+        recall_at_k([("runbook", "hash", "lines:16-22")], [first, first, second], k=2)
+        == 1.0
+    )
 
 
 def test_citation_validity_counts_missing_or_malformed_refs_as_invalid() -> None:
@@ -215,6 +365,20 @@ def test_citation_validity_counts_missing_or_malformed_refs_as_invalid() -> None
 
     assert citation_validity(report, retrieved) == pytest.approx(1 / 3)
     assert citation_validity({"hypotheses": []}, retrieved) is None
+
+
+def test_citation_validity_deduplicates_repeated_section_references() -> None:
+    valid = {"source_id": "runbook", "version": "hash", "locator": "lines:7-14"}
+    report = {
+        "hypotheses": [
+            {"evidence": [valid, valid]},
+            {"evidence": [valid]},
+        ]
+    }
+
+    assert (
+        citation_validity(report, [{**valid, "text": "one of several chunks"}]) == 1.0
+    )
 
 
 def test_summary_reports_abstention_and_paired_human_correctness() -> None:
@@ -244,15 +408,19 @@ def test_summary_reports_abstention_and_paired_human_correctness() -> None:
     assert metrics["strategies"]["baseline"]["abstention"] == {
         "precision": 0.5,
         "recall": 1.0,
+        "scored_reports": 2,
     }
-    assert metrics["human_correctness"]["paired_difference"] == 0.5
-    assert len(metrics["human_correctness"]["bootstrap_95_ci"]) == 2
+    assert metrics["human_correctness"]["paired_difference_percentage_points"] == 50
+    assert len(metrics["human_correctness"]["bootstrap_95_ci_percentage_points"]) == 2
     assert metrics["human_correctness"]["abstention_not_worse"] is True
     assert metrics["human_correctness"]["target_met"] is True
     assert metrics["by_split"]["test"]["strategies"]["baseline"]["abstention"] == {
         "precision": 0.5,
         "recall": 1.0,
+        "scored_reports": 2,
     }
+    assert metrics["by_family"]["unknown"]["case_count"] == 2
+    assert metrics["by_case_type"]["answerable"]["case_count"] == 2
 
 
 def test_summary_requires_complete_human_review() -> None:
@@ -264,7 +432,7 @@ def test_summary_requires_complete_human_review() -> None:
         rag=ModelOutput(report={"abstained": False, "hypotheses": []}),
     )
 
-    with pytest.raises(ValueError, match="missing human review scores"):
+    with pytest.raises(ValueError, match="scores do not match"):
         summarize([result], {("case-1", "baseline"): True})
 
 
@@ -284,12 +452,11 @@ def test_fake_outputs_cannot_be_written_as_real_result_artifacts(
         write_run(
             output,
             [result],
-            dataset_version="0.1.0",
-            protocol_version="0.1.0",
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
             commit="fake",
-            prompt_version="v1",
-            corpus_version="v1",
-            retrieval_config={"top_k": 5},
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
         )
     assert not output.exists()
 
@@ -301,12 +468,11 @@ def test_empty_run_cannot_create_real_result_artifacts(tmp_path: Path) -> None:
         write_run(
             output,
             [],
-            dataset_version="0.1.0",
-            protocol_version="0.1.0",
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
             commit="test",
-            prompt_version="v1",
-            corpus_version="v1",
-            retrieval_config={"top_k": 5},
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
             real_execution=True,
         )
     assert not output.exists()
@@ -336,3 +502,134 @@ def test_missing_outputs_need_recorded_real_failures() -> None:
     with pytest.raises(ValueError, match="must be recorded as a failure"):
         _validate_real_run([missing], real_execution=True)
     _validate_real_run([failed], real_execution=True)
+
+
+def test_real_artifact_write_and_human_review_finalization_are_complete(
+    tmp_path: Path,
+) -> None:
+    result = PairResult(
+        case_id="case-1",
+        expected_abstention=False,
+        relevant_evidence=(("runbook", "hash", "lines:7-14"),),
+        baseline=real_output("baseline"),
+        rag=real_output("rag"),
+        split="test",
+        incident={"title": "synthetic"},
+        family="test-family",
+        case_type="answerable",
+        answerable=True,
+        reference_facts=("supported fact",),
+    )
+    output = tmp_path / "results" / "run-1"
+
+    write_run(
+        output,
+        [result],
+        dataset_version="0.2.0",
+        protocol_version="0.2.0",
+        commit="reviewed-commit",
+        corpus_version=CORPUS_VERSION,
+        retrieval_config=RETRIEVAL_CONFIG,
+        real_execution=True,
+    )
+
+    manifest = json.loads((output / "manifest.json").read_text())
+    cases = [
+        json.loads(line) for line in (output / "cases.jsonl").read_text().splitlines()
+    ]
+    packet = json.loads((output / "human-review.jsonl").read_text().splitlines()[0])
+    key = json.loads((output / "human-review-key.json").read_text())
+    assert (
+        manifest["generation"]["baseline"]["prompt_sha256"]
+        == PROTOCOL["prompt_versions"]["sha256"]
+    )
+    assert (
+        manifest["generation"]["rag"]["prompt_sha256"]
+        == PROTOCOL["prompt_versions"]["sha256"]
+    )
+    assert cases[0]["reference_facts"] == ["supported fact"]
+    assert "evidence" not in packet["report"]["hypotheses"][0]
+    assert {
+        (value["case_id"], value["strategy"], value["split"]) for value in key.values()
+    } == {
+        ("case-1", "baseline", "test"),
+        ("case-1", "rag", "test"),
+    }
+
+    finalize_human_review(
+        output,
+        [result],
+        {review_id: True for review_id in key},
+    )
+
+    finalized = json.loads((output / "manifest.json").read_text())
+    assert finalized["metrics"]["complete"] is True
+    assert finalized["metrics"]["human_correctness"]["target_met"] is False
+    assert (output / "human-review-scores.json").exists()
+
+
+def test_human_review_finalize_rejects_results_from_another_run(tmp_path: Path) -> None:
+    result = PairResult(
+        case_id="case-1",
+        expected_abstention=False,
+        relevant_evidence=(),
+        baseline=real_output("baseline"),
+        rag=real_output("rag"),
+        split="test",
+        incident={"title": "synthetic"},
+    )
+    output = tmp_path / "results" / "run-2"
+    write_run(
+        output,
+        [result],
+        dataset_version="0.2.0",
+        protocol_version="0.2.0",
+        commit="reviewed-commit",
+        corpus_version=CORPUS_VERSION,
+        retrieval_config=RETRIEVAL_CONFIG,
+        real_execution=True,
+    )
+    key = json.loads((output / "human-review-key.json").read_text())
+    other_run = replace(result, case_id="other-case")
+
+    with pytest.raises(ValueError, match="recorded run cases and split"):
+        finalize_human_review(
+            output,
+            [other_run],
+            {review_id: True for review_id in key},
+        )
+    assert not (output / "human-review-scores.json").exists()
+
+
+def test_real_run_rejects_prompt_hash_that_differs_from_protocol(
+    tmp_path: Path,
+) -> None:
+    result = PairResult(
+        case_id="case-1",
+        expected_abstention=False,
+        relevant_evidence=(),
+        baseline=real_output("baseline"),
+        rag=replace(real_output("rag"), prompt_sha256="b" * 64),
+        split="test",
+        incident={"title": "synthetic"},
+    )
+
+    with pytest.raises(ValueError, match="prompt hash does not match the protocol"):
+        write_run(
+            tmp_path / "results" / "run-mismatch",
+            [result],
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
+            commit="reviewed-commit",
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
+            real_execution=True,
+        )
+
+
+def test_human_review_rejects_non_boolean_scores() -> None:
+    with pytest.raises(TypeError, match="must be booleans"):
+        human_scores_from_blind_review(
+            {"review-001": {"case_id": "case-1", "strategy": "baseline"}},
+            {"review-001": 1},  # type: ignore[dict-item]
+        )

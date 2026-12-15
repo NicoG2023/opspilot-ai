@@ -1,5 +1,5 @@
 {
-  "dataset_version": "0.1.0",
+  "dataset_version": "0.2.0",
   "file": "cases.jsonl",
   "case_count": 50,
   "splits": {
@@ -11,17 +11,22 @@
   "corpus_references": [
     {
       "source_id": "synthetic-runbook-payments-v1",
-      "version": "1",
+      "version": "a241a1fd6570879d979bf440d2a85daefa0f7d9b40e7b37c4350a3349e6f7dae",
       "locators": [
-        "Database connection pool exhaustion",
-        "Deployment readiness checks",
-        "Dependency outage"
+        "lines:7-14",
+        "lines:16-22",
+        "lines:24-31"
       ],
-      "note": "Synthetic source identifiers reserved for the paired retrieval benchmark."
+      "note": "Locators are inclusive line ranges for source sections; all chunks in a section share its reference."
     }
   ],
   "case_families": {
-    "dev": ["dev-database-pool", "dev-deployment-readiness"],
+    "dev": [
+      "dev-database-pool",
+      "dev-deployment-readiness",
+      "dev-insufficient-evidence",
+      "dev-conflicting-signals"
+    ],
     "test": [
       "test-dependency-timeout",
       "test-insufficient-evidence",
@@ -30,6 +35,19 @@
   },
   "limitations": [
     "The test split has 30 synthetic cases and does not establish enterprise generalization.",
-    "Scenario families are separated across splits; the same synthetic corpus is available to both strategies because corpus retrieval is the treatment under study."
-  ]
+    "Scenario families are separated across splits; the same synthetic corpus is available to both strategies because corpus retrieval is the treatment under study.",
+    "The frozen test set's evidence labels were audited against incident text before any model run; incidents and split membership were not changed."
+  ],
+  "case_types": {
+    "dev": {
+      "answerable": 7,
+      "insufficient": 7,
+      "conflicting": 6
+    },
+    "test": {
+      "answerable": 10,
+      "insufficient": 10,
+      "conflicting": 10
+    }
+  }
 }

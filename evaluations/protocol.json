@@ -1,9 +1,38 @@
 {
-  "protocol_version": "0.1.0",
-  "dataset_version": "0.1.0",
+  "protocol_version": "0.2.0",
+  "dataset_version": "0.2.0",
   "provider": "openai",
   "model": "gpt-6-luna",
+  "api_base": "https://api.openai.com/v1",
   "embedding_model": "text-embedding-3-small",
+  "generation_parameters": {
+    "reasoning_effort": "low",
+    "max_output_tokens": 1024,
+    "store": false
+  },
+  "prompt_versions": {
+    "baseline": "report-v1",
+    "rag": "report-v1",
+    "shared_template": true,
+    "sha256": "f654ebbde9768b883e739fc240124222bf71b655458beb69e410923241c82bd5"
+  },
+  "retrieval_config": {
+    "corpus_source_id": "synthetic-runbook-payments-v1",
+    "corpus_version": "a241a1fd6570879d979bf440d2a85daefa0f7d9b40e7b37c4350a3349e6f7dae",
+    "chunking_version": "sections-400-40-line-locators-v2",
+    "top_k": 5,
+    "fusion": "reciprocal_rank_fusion",
+    "rrf_constant": 60,
+    "candidate_limit_multiplier": 4,
+    "candidate_limit_minimum": 20,
+    "evidence_identity": ["source_id", "version", "locator"],
+    "deduplicate_evidence_identity": true
+  },
+  "development_case_types": {
+    "answerable": 7,
+    "insufficient": 7,
+    "conflicting": 6
+  },
   "strategies": ["baseline", "rag"],
   "controlled_variables": [
     "provider",
@@ -17,7 +46,8 @@
   "primary_metric": {
     "name": "blinded_human_report_correctness",
     "type": "binary_case_pass_rate",
-    "minimum_rag_improvement": 0.1,
+    "difference_unit": "percentage_points",
+    "minimum_rag_improvement_percentage_points": 10,
     "pass_rule": "The report follows reference facts, makes no unsupported conclusion, and handles expected abstention correctly.",
     "abstention_gate": "RAG abstention precision and recall must both be no worse than baseline."
   },
@@ -42,7 +72,15 @@
   "human_review": {
     "primary_scorer": "blinded human reviewer",
     "llm_judge_primary": false,
-    "review_fields": ["review_id", "incident", "report"],
+    "review_fields": [
+      "review_id",
+      "incident",
+      "reference_facts",
+      "expected_abstention",
+      "report"
+    ],
+    "redacted_report_fields": ["hypotheses.evidence"],
+    "citation_assessment": "deterministic and separate from blinded correctness scoring",
     "scoring_key_file": "human-review-key.json",
     "do_not_share_scoring_key_with_reviewer": true
   },
@@ -50,6 +88,8 @@
     "offline_default": true,
     "calls_allowed_without_owner_approval": false,
     "spend_target_usd": 0.99,
+    "require_complete_pairs_for_success": true,
+    "require_generation_metadata": true,
     "estimate_must_include": [
       "both report modes",
       "one-time embeddings after cache reuse",
