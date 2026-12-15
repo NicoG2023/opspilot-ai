@@ -4,7 +4,7 @@ OpsPilot AI is a project to help software engineers, SREs, and support teams inv
 
 The planned demo uses authorized documentation and synthetic incident data. Reports will include citations, hypotheses, missing information, and recommended diagnostic steps. The system is designed to assist human investigation; it will not autonomously change production systems.
 
-The local HTTP API and PostgreSQL persistence foundation are implemented. The investigation workflow is still planned. See [`docs/PROJECT_BLUEPRINT.md`](docs/PROJECT_BLUEPRINT.md) for the product specification and technical roadmap, and [`kb/mission/CHALLENGE.md`](kb/mission/CHALLENGE.md) for the mission, success criteria, and scope boundaries.
+The local HTTP API, PostgreSQL persistence, baseline/RAG report endpoints, and frozen evaluation harness are implemented. The real frozen comparison has not been run; real provider calls require separate owner approval of the current cost estimate. See [`evaluations/README.md`](evaluations/README.md) for its gates, [`docs/PROJECT_BLUEPRINT.md`](docs/PROJECT_BLUEPRINT.md) for the product specification and technical roadmap, and [`kb/mission/CHALLENGE.md`](kb/mission/CHALLENGE.md) for the mission, success criteria, and scope boundaries.
 
 ## Development
 

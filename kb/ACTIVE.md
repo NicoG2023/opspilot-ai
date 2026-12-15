@@ -4,10 +4,14 @@
 Complete the paired, reproducible baseline-versus-RAG evaluation on authorized/synthetic incident cases. GPT-6 Luna and text-embedding-3-small are pinned; any provider/model change needs explicit owner authorization.
 
 ## Next step
-Begin #14's integration work offline now that A, B, and C are merged. Before any paid call, provide an estimate covering the minimal model-identity preflight, cache-aware embeddings, both report modes, zero retries, and a safety margin; wait for explicit owner approval and keep the total below USD 1. Stop if the returned model identifier differs from `gpt-6-luna`; do not change provider/model without explicit authorization.
+The #14/#18 implementation is integrated. Before any real provider call, the owner must review and explicitly approve the current estimate and gate in [the evaluation README](../evaluations/README.md). The frozen runner stops on a model mismatch and refuses an estimate below its computed cost or at/above USD 1. Do not change provider/model without explicit authorization.
 
 ## Active tracks
-- D — [#14 cited RAG reports and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14), ready to start offline. Dependencies A (#15), B (#16), and C (#17) are merged. Before a paid preflight, the owner must approve an estimate covering that request, cache-aware embeddings, both report modes, zero retries, and margin. Validate the canonical dataset and reject retrieval evidence on baseline before the frozen run.
+- No implementation track is active. The next gate is separate owner approval for the real frozen evaluation; no paid call has been made.
+
+## Deferred backlog
+- [#21 concurrent-ingestion robustness](https://github.com/NicoG2023/opspilot-ai/issues/21) — pool pressure, cleanup-error preservation, and bounded lock-release verification.
+- [#22 canonical frozen-corpus identity](https://github.com/NicoG2023/opspilot-ai/issues/22) — remove duplicated corpus identity literals from the runner.
 
 ## Shared contract
 - [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate. Retrieval and evaluation both use `sections-400-40-complete-section-v3`.
