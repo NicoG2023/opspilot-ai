@@ -62,6 +62,23 @@ curl --include "http://127.0.0.1:8000/api/v1/incidents/$INCIDENT_ID" \
   --header "Authorization: Bearer $OPSPILOT_API_TOKEN"
 ```
 
+### Baseline incident report
+
+The local server remains offline for report generation unless `OPENAI_API_KEY`
+is configured. The baseline endpoint sends the stored incident fields to the
+pinned OpenAI GPT-6 Luna model and returns a structured report without
+retrieved evidence:
+
+```sh
+curl --include "http://127.0.0.1:8000/api/v1/incidents/$INCIDENT_ID/reports" \
+  --header "Authorization: Bearer $OPSPILOT_API_TOKEN" \
+  --header "Content-Type: application/json" \
+  --data '{"strategy":"baseline"}'
+```
+
+This request uses the paid OpenAI API. Approve a cost estimate before making
+real requests. Tests and CI inject a fake provider and never call the API.
+
 For integration tests, run `make integration`. It starts a disposable PostgreSQL service in an invocation-specific Compose project, assigns it an available loopback port, provides the generated `OPSPILOT_TEST_DATABASE_URL` to the test process, and cleans up that project's resources afterward. The integration fixture checks that the database is empty before applying migrations. Running the suite directly requires `OPSPILOT_TEST_DATABASE_URL` and fails closed without it; it never falls back to `DATABASE_URL`:
 
 ```sh
