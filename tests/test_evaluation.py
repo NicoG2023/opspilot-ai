@@ -155,6 +155,9 @@ def test_protocol_pins_models_budget_and_paired_gate() -> None:
         "f654ebbde9768b883e739fc240124222bf71b655458beb69e410923241c82bd5"
     )
     assert protocol["retrieval_config"]["top_k"] == 5
+    assert protocol["retrieval_config"]["chunking_version"] == (
+        "sections-400-40-complete-section-v3"
+    )
     assert (
         "precision and recall must both"
         in protocol["primary_metric"]["abstention_gate"]
@@ -651,6 +654,9 @@ def test_real_artifact_write_and_human_review_finalization_are_complete(
     assert (
         manifest["generation"]["rag"]["prompt_sha256"]
         == PROTOCOL["prompt_versions"]["sha256"]
+    )
+    assert manifest["retrieval_config"]["chunking_version"] == (
+        "sections-400-40-complete-section-v3"
     )
     assert cases[0]["reference_facts"] == ["supported fact"]
     assert "evidence" not in packet["report"]["hypotheses"][0]

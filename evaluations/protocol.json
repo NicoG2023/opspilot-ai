@@ -19,7 +19,7 @@
   "retrieval_config": {
     "corpus_source_id": "synthetic-runbook-payments-v1",
     "corpus_version": "a241a1fd6570879d979bf440d2a85daefa0f7d9b40e7b37c4350a3349e6f7dae",
-    "chunking_version": "sections-400-40-line-locators-v2",
+    "chunking_version": "sections-400-40-complete-section-v3",
     "top_k": 5,
     "fusion": "reciprocal_rank_fusion",
     "rrf_constant": 60,
