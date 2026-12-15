@@ -84,6 +84,7 @@ def test_baseline_uses_pinned_model_and_only_incident_context() -> None:
     assert "never invent evidence or citations" in REPORT_INSTRUCTIONS
     assert result.reasoning_effort == "low"
     assert result.max_output_tokens == 1024
+    assert result.store is False
     assert result.input_tokens == 120
     assert result.output_tokens == 35
     call = responses.calls[0]

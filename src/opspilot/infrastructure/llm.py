@@ -121,6 +121,7 @@ class OpenAIReportGenerator:
             prompt_sha256=REPORT_PROMPT_SHA256,
             reasoning_effort=REASONING_EFFORT,
             max_output_tokens=MAX_OUTPUT_TOKENS,
+            store=False,
             input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens,
             elapsed_ms=round((perf_counter() - started) * 1000),

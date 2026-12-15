@@ -88,6 +88,7 @@ class ReportGeneration:
     prompt_sha256: str
     reasoning_effort: str
     max_output_tokens: int
+    store: bool
     input_tokens: int
     output_tokens: int
     elapsed_ms: int

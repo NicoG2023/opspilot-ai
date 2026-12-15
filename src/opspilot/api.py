@@ -214,6 +214,7 @@ def create_app(
                 "X-OpsPilot-Prompt-SHA256": result.prompt_sha256,
                 "X-OpsPilot-Reasoning-Effort": result.reasoning_effort,
                 "X-OpsPilot-Max-Output-Tokens": str(result.max_output_tokens),
+                "X-OpsPilot-Store": str(result.store).lower(),
                 "X-OpsPilot-Input-Tokens": str(result.input_tokens),
                 "X-OpsPilot-Output-Tokens": str(result.output_tokens),
                 "X-OpsPilot-Elapsed-Ms": str(result.elapsed_ms),

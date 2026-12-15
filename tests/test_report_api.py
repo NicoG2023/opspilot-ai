@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from opspilot.api import create_app
 from opspilot.application.incidents import IncidentRecord
 from opspilot.application.reports import (
+    REPORT_PROMPT_SHA256,
+    REPORT_PROMPT_VERSION,
     IncidentReport,
     ReportGeneration,
     ReportGenerationError,
@@ -74,10 +76,11 @@ class FakeReportGenerator:
             report=self.output,
             provider="openai",
             model="gpt-6-luna",
-            prompt_version="baseline-v1",
-            prompt_sha256="a" * 64,
+            prompt_version=REPORT_PROMPT_VERSION,
+            prompt_sha256=REPORT_PROMPT_SHA256,
             reasoning_effort="low",
             max_output_tokens=1024,
+            store=False,
             input_tokens=100,
             output_tokens=20,
             elapsed_ms=5,
@@ -118,10 +121,11 @@ def test_baseline_report_is_authenticated_scoped_and_uses_no_retrieval() -> None
     assert response.json()["hypotheses"] == []
     assert response.headers["X-OpsPilot-Provider"] == "openai"
     assert response.headers["X-OpsPilot-Model"] == "gpt-6-luna"
-    assert response.headers["X-OpsPilot-Prompt-Version"] == "baseline-v1"
-    assert response.headers["X-OpsPilot-Prompt-SHA256"] == "a" * 64
+    assert response.headers["X-OpsPilot-Prompt-Version"] == REPORT_PROMPT_VERSION
+    assert response.headers["X-OpsPilot-Prompt-SHA256"] == REPORT_PROMPT_SHA256
     assert response.headers["X-OpsPilot-Reasoning-Effort"] == "low"
     assert response.headers["X-OpsPilot-Max-Output-Tokens"] == "1024"
+    assert response.headers["X-OpsPilot-Store"] == "false"
     assert response.headers["X-OpsPilot-Input-Tokens"] == "100"
     assert response.headers["X-OpsPilot-Output-Tokens"] == "20"
     assert response.headers["X-OpsPilot-Elapsed-Ms"] == "5"
