@@ -79,3 +79,29 @@ def incident_repository(
             clean_incidents()
         finally:
             repository.dispose()
+
+
+@pytest.fixture
+def knowledge_repository(integration_database_url: str) -> Iterator[object]:
+    from opspilot.infrastructure.persistence.knowledge import (
+        SqlAlchemyKnowledgeRepository,
+    )
+
+    engine = create_engine(integration_database_url)
+    repository = SqlAlchemyKnowledgeRepository(integration_database_url)
+
+    def clean() -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text("TRUNCATE TABLE document_chunks, documents CASCADE")
+            )
+
+    clean()
+    try:
+        yield repository
+    finally:
+        try:
+            clean()
+        finally:
+            repository.dispose()
+            engine.dispose()
