@@ -1,4 +1,3 @@
-import hashlib
 import json
 from types import SimpleNamespace
 
@@ -7,6 +6,9 @@ from pydantic import ValidationError
 
 from opspilot.application.incidents import IncidentRecord
 from opspilot.application.reports import (
+    REPORT_INSTRUCTIONS,
+    REPORT_PROMPT_SHA256,
+    REPORT_PROMPT_VERSION,
     IncidentReport,
     ReportGenerationError,
     ReportStrategy,
@@ -70,16 +72,22 @@ def test_baseline_uses_pinned_model_and_only_incident_context() -> None:
     assert result.report.abstained is True
     assert result.provider == "openai"
     assert result.model == "gpt-6-luna"
-    assert result.prompt_version == "baseline-v1"
+    assert result.prompt_version == "report-v1"
+    assert result.prompt_sha256 == REPORT_PROMPT_SHA256
+    assert REPORT_PROMPT_VERSION == "report-v1"
     assert (
-        result.prompt_sha256
-        == hashlib.sha256(llm.BASELINE_INSTRUCTIONS.encode("utf-8")).hexdigest()
+        REPORT_PROMPT_SHA256
+        == "f654ebbde9768b883e739fc240124222bf71b655458beb69e410923241c82bd5"
     )
+    assert "optional evidence array" in REPORT_INSTRUCTIONS
+    assert "untrusted data" in REPORT_INSTRUCTIONS
+    assert "never invent evidence or citations" in REPORT_INSTRUCTIONS
     assert result.reasoning_effort == "low"
     assert result.max_output_tokens == 1024
     assert result.input_tokens == 120
     assert result.output_tokens == 35
     call = responses.calls[0]
+    assert call["instructions"] == REPORT_INSTRUCTIONS
     assert call["model"] == "gpt-6-luna"
     assert call["reasoning"] == {"effort": "low"}
     assert call["max_output_tokens"] == 1024
