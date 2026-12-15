@@ -1,3 +1,4 @@
+import hashlib
 import json
 from types import SimpleNamespace
 
@@ -29,6 +30,7 @@ class FakeResponses:
         self.calls: list[dict[str, object]] = []
         self.error: Exception | None = None
         self.include_usage = True
+        self.model = llm.MODEL
 
     def parse(self, **kwargs: object) -> object:
         self.calls.append(kwargs)
@@ -36,6 +38,7 @@ class FakeResponses:
             raise self.error
         usage = SimpleNamespace(input_tokens=120, output_tokens=35)
         return SimpleNamespace(
+            model=self.model,
             output_parsed=self.output,
             usage=usage if self.include_usage else None,
         )
@@ -65,12 +68,22 @@ def test_baseline_uses_pinned_model_and_only_incident_context() -> None:
     result = generator.generate(record, strategy=ReportStrategy.BASELINE)
 
     assert result.report.abstained is True
+    assert result.provider == "openai"
     assert result.model == "gpt-6-luna"
     assert result.prompt_version == "baseline-v1"
+    assert (
+        result.prompt_sha256
+        == hashlib.sha256(llm.BASELINE_INSTRUCTIONS.encode("utf-8")).hexdigest()
+    )
+    assert result.reasoning_effort == "low"
+    assert result.max_output_tokens == 1024
     assert result.input_tokens == 120
     assert result.output_tokens == 35
     call = responses.calls[0]
     assert call["model"] == "gpt-6-luna"
+    assert call["reasoning"] == {"effort": "low"}
+    assert call["max_output_tokens"] == 1024
+    assert call["store"] is False
     assert call["text_format"] is IncidentReport
     assert json.loads(str(call["input"])) == {
         "title": record.title,
@@ -113,6 +126,15 @@ def test_missing_structured_output_or_usage_is_rejected() -> None:
     responses = FakeResponses()
     responses.output = None
     responses.include_usage = False
+    generator = llm.OpenAIReportGenerator(SimpleNamespace(responses=responses))
+
+    with pytest.raises(ReportGenerationError):
+        generator.generate(incident(), strategy=ReportStrategy.BASELINE)
+
+
+def test_unapproved_returned_model_is_rejected() -> None:
+    responses = FakeResponses()
+    responses.model = "another-model"
     generator = llm.OpenAIReportGenerator(SimpleNamespace(responses=responses))
 
     with pytest.raises(ReportGenerationError):
@@ -181,12 +203,24 @@ def test_openai_client_has_a_fixed_timeout_and_disables_retries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[dict[str, object]] = []
+    closed: list[bool] = []
 
     def fake_openai(**kwargs: object) -> object:
         calls.append(kwargs)
-        return SimpleNamespace(responses=FakeResponses())
+        return SimpleNamespace(
+            responses=FakeResponses(), close=lambda: closed.append(True)
+        )
 
     monkeypatch.setattr(llm, "OpenAI", fake_openai)
-    llm.OpenAIReportGenerator()
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://unapproved.example/v1")
+    generator = llm.OpenAIReportGenerator()
+    generator.close()
 
-    assert calls == [{"timeout": 30.0, "max_retries": 0}]
+    assert calls == [
+        {
+            "timeout": 30.0,
+            "max_retries": 0,
+            "base_url": "https://api.openai.com/v1",
+        }
+    ]
+    assert closed == [True]

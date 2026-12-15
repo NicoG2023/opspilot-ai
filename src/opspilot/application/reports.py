@@ -14,6 +14,10 @@ class ReportStrategy(StrEnum):
     RAG = "rag"
 
 
+class ReportRequest(BaseModel):
+    strategy: ReportStrategy
+
+
 class EvidenceReference(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -64,8 +68,12 @@ class IncidentReport(BaseModel):
 @dataclass(frozen=True, slots=True)
 class ReportGeneration:
     report: IncidentReport
+    provider: str
     model: str
     prompt_version: str
+    prompt_sha256: str
+    reasoning_effort: str
+    max_output_tokens: int
     input_tokens: int
     output_tokens: int
     elapsed_ms: int
@@ -75,6 +83,8 @@ class ReportGenerator(Protocol):
     def generate(
         self, incident: IncidentRecord, *, strategy: ReportStrategy
     ) -> ReportGeneration: ...
+
+    def close(self) -> None: ...
 
 
 class ReportGenerationError(Exception):

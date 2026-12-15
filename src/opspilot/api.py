@@ -19,6 +19,7 @@ from opspilot.application.reports import (
     IncidentReport,
     ReportGenerationError,
     ReportGenerator,
+    ReportRequest,
     ReportStrategy,
     ReportStrategyUnavailable,
 )
@@ -64,10 +65,6 @@ class IncidentResponse(BaseModel):
         )
 
 
-class ReportRequest(BaseModel):
-    strategy: ReportStrategy
-
-
 def create_app(
     repository: IncidentRepository,
     *,
@@ -81,6 +78,8 @@ def create_app(
         raise ValueError("bearer_token and scope_id must be configured")
 
     app = FastAPI()
+    if report_generator is not None:
+        app.router.add_event_handler("shutdown", report_generator.close)
     auth = HTTPBearer(auto_error=False)
 
     @app.middleware("http")
@@ -178,6 +177,7 @@ def create_app(
         incident_id: UUID,
         report_request: ReportRequest,
         request: Request,
+        response: Response,
         authenticated_scope_id: str = Depends(authenticated_scope),
     ) -> IncidentReport:
         incident = repository.get_incident(
@@ -206,6 +206,19 @@ def create_app(
             hypothesis.evidence for hypothesis in result.report.hypotheses
         ):
             raise HTTPException(status_code=502, detail="Report generation failed")
+        response.headers.update(
+            {
+                "X-OpsPilot-Provider": result.provider,
+                "X-OpsPilot-Model": result.model,
+                "X-OpsPilot-Prompt-Version": result.prompt_version,
+                "X-OpsPilot-Prompt-SHA256": result.prompt_sha256,
+                "X-OpsPilot-Reasoning-Effort": result.reasoning_effort,
+                "X-OpsPilot-Max-Output-Tokens": str(result.max_output_tokens),
+                "X-OpsPilot-Input-Tokens": str(result.input_tokens),
+                "X-OpsPilot-Output-Tokens": str(result.output_tokens),
+                "X-OpsPilot-Elapsed-Ms": str(result.elapsed_ms),
+            }
+        )
         return result.report
 
     return app
