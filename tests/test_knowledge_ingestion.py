@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 
@@ -22,6 +23,18 @@ class FakeRepository:
         self.cache: dict[tuple[str, str, str, str], list[float]] = {}
         self.saved: list[tuple[DocumentInput, str, list[IndexedChunk]]] = []
         self.metadata: dict[tuple[str, str, str, str, str], DocumentInput] = {}
+
+    @contextmanager
+    def lock_document_ingestion(
+        self,
+        *,
+        scope_id: str,
+        source_id: str,
+        content_hash: str,
+        embedding_model: str,
+        chunking_version: str,
+    ) -> Iterator[None]:
+        yield
 
     def has_document(
         self,

@@ -1,6 +1,7 @@
 """Shared document and evidence contracts for local knowledge retrieval."""
 
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
@@ -56,6 +57,16 @@ class EmbeddingProvider(Protocol):
 
 
 class KnowledgeRepository(Protocol):
+    def lock_document_ingestion(
+        self,
+        *,
+        scope_id: str,
+        source_id: str,
+        content_hash: str,
+        embedding_model: str,
+        chunking_version: str,
+    ) -> AbstractContextManager[None]: ...
+
     def has_document(
         self,
         *,

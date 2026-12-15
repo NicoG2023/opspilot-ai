@@ -1,14 +1,17 @@
 import hashlib
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from threading import Barrier, Event, Lock
+from time import monotonic, sleep
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 
-from opspilot.application.knowledge import DocumentInput, IndexedChunk
+from opspilot.application.knowledge import DocumentInput, IndexedChunk, IngestionResult
 from opspilot.infrastructure.knowledge.chunking import CHUNKING_VERSION
 from opspilot.infrastructure.knowledge.embeddings import (
     EMBEDDING_DIMENSIONS,
@@ -204,6 +207,193 @@ def test_postgres_idempotent_reingestion_keeps_one_document_and_chunk_set(
     assert len(embedder.calls) == 1
     assert document_count == 1
     assert chunk_count == 1
+
+
+@pytest.mark.integration
+def test_postgres_serializes_concurrent_ingestion_before_embedding(
+    knowledge_repository: SqlAlchemyKnowledgeRepository,
+    integration_database_url: str,
+) -> None:
+    class BlockingEmbedder(DeterministicEmbedder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.first_call = Event()
+            self.release_first_call = Event()
+            self.calls_lock = Lock()
+
+        def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            with self.calls_lock:
+                self.calls.append(list(texts))
+                first_call = len(self.calls) == 1
+            if first_call:
+                self.first_call.set()
+                if not self.release_first_call.wait(timeout=10):
+                    raise TimeoutError("test did not release the first embedding call")
+            vectors = []
+            for value in texts:
+                vector = [0.0] * self.dimensions
+                vector[0 if "pool" in value.casefold() else 1] = 1.0
+                vectors.append(vector)
+            return vectors
+
+    embedder = BlockingEmbedder()
+    ingestor = DocumentIngestor(knowledge_repository, embedder)
+    document = source(
+        "## Database connection pool exhaustion\n\nPool remains saturated.",
+        scope_id="payments-team",
+        source_id="concurrent-runbook",
+    )
+    engine = create_engine(integration_database_url)
+
+    def advisory_lock_waiting() -> bool:
+        with engine.connect() as connection:
+            return bool(
+                connection.scalar(
+                    sql_text(
+                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                        "WHERE wait_event_type = 'Lock' "
+                        "AND query LIKE '%pg_advisory_lock%' "
+                        "AND pid <> pg_backend_pid())"
+                    )
+                )
+            )
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(ingestor.ingest, document)
+            assert embedder.first_call.wait(timeout=5)
+
+            second_started = Event()
+
+            def run_second() -> IngestionResult:
+                second_started.set()
+                return ingestor.ingest(document)
+
+            second = executor.submit(run_second)
+            try:
+                assert second_started.wait(timeout=5)
+
+                deadline = monotonic() + 5
+                waiting = False
+                duplicate_call = False
+                while monotonic() < deadline:
+                    with embedder.calls_lock:
+                        duplicate_call = len(embedder.calls) > 1
+                    waiting = advisory_lock_waiting()
+                    if duplicate_call or waiting:
+                        break
+                    sleep(0.01)
+
+                assert not duplicate_call
+                assert waiting
+                with embedder.calls_lock:
+                    assert len(embedder.calls) == 1
+                embedder.release_first_call.set()
+                first_result = first.result(timeout=5)
+                second_result = second.result(timeout=5)
+            finally:
+                embedder.release_first_call.set()
+    finally:
+        engine.dispose()
+
+    assert first_result.created is True
+    assert second_result.created is False
+    assert first_result.version == second_result.version
+    with embedder.calls_lock:
+        assert len(embedder.calls) == 1
+
+
+@pytest.mark.integration
+def test_postgres_releases_ingestion_lock_after_embedding_failure(
+    knowledge_repository: SqlAlchemyKnowledgeRepository,
+    integration_database_url: str,
+) -> None:
+    class FailOnceEmbedder(DeterministicEmbedder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attempts = 0
+
+        def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            self.attempts += 1
+            if self.attempts == 1:
+                self.calls.append(list(texts))
+                raise RuntimeError("synthetic provider failure")
+            return super().embed(texts)
+
+    embedder = FailOnceEmbedder()
+    ingestor = DocumentIngestor(knowledge_repository, embedder)
+    document = source(
+        "## Database connection pool exhaustion\n\nPool remains saturated.",
+        scope_id="payments-team",
+        source_id="retry-after-failure",
+    )
+
+    with pytest.raises(RuntimeError, match="synthetic provider failure"):
+        ingestor.ingest(document)
+    result = ingestor.ingest(document)
+
+    engine = create_engine(integration_database_url)
+    try:
+        with engine.connect() as connection:
+            document_count = connection.scalar(
+                sql_text("SELECT count(*) FROM documents WHERE source_id = :source_id"),
+                {"source_id": document.source_id},
+            )
+    finally:
+        engine.dispose()
+    assert result.created is True
+    assert embedder.attempts == 2
+    assert document_count == 1
+
+
+@pytest.mark.integration
+def test_postgres_concurrent_same_source_in_different_scopes_stays_isolated(
+    knowledge_repository: SqlAlchemyKnowledgeRepository,
+    integration_database_url: str,
+) -> None:
+    class ConcurrentEmbedder(DeterministicEmbedder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.concurrent_calls = Barrier(2)
+
+        def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            self.calls.append(list(texts))
+            self.concurrent_calls.wait(timeout=5)
+            vectors = []
+            for value in texts:
+                vector = [0.0] * self.dimensions
+                vector[0 if "pool" in value.casefold() else 1] = 1.0
+                vectors.append(vector)
+            return vectors
+
+    embedder = ConcurrentEmbedder()
+    ingestor = DocumentIngestor(knowledge_repository, embedder)
+    content = "## Database connection pool exhaustion\n\nPool remains saturated."
+    documents = [
+        source(content, scope_id="team-a", source_id="shared-source-id"),
+        source(content, scope_id="team-b", source_id="shared-source-id"),
+    ]
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(ingestor.ingest, documents))
+
+    engine = create_engine(integration_database_url)
+    try:
+        with engine.connect() as connection:
+            scopes = set(
+                connection.scalars(
+                    sql_text(
+                        "SELECT DISTINCT scope_id FROM documents "
+                        "WHERE source_id = :source_id"
+                    ),
+                    {"source_id": "shared-source-id"},
+                ).all()
+            )
+    finally:
+        engine.dispose()
+    assert all(result.created for result in results)
+    assert len(embedder.calls) == 2
+    assert scopes == {"team-a", "team-b"}
 
 
 @pytest.mark.integration
