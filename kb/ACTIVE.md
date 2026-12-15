@@ -8,8 +8,8 @@ Request focused fresh-context DeepSeek re-review of the final B/C snapshots, rec
 
 ## Active tracks
 - A — [#15 baseline API PR](https://github.com/NicoG2023/opspilot-ai/pull/15), merged as `c5e242b`; returned-model observation remains a #14 pre-evaluation gate. No model/provider change.
-- B — [#16 local retrieval PR](https://github.com/NicoG2023/opspilot-ai/pull/16), F9–F11 fixes committed locally and synced with A; `CHUNKING_VERSION` is `sections-400-40-complete-section-v3`, and retrieval excludes older indexed versions until re-ingestion. `make check` (53 passed), `make integration` (15 passed), and `make integration-isolation` (exit 0) pass after the A sync. [#18](https://github.com/NicoG2023/opspilot-ai/issues/18) remains limited to concurrent ingestion. Worktree: `/tmp/opspilot-ai-b`.
-- C — [#17 evaluation protocol PR](https://github.com/NicoG2023/opspilot-ai/pull/17), protocol/manifest now use the same v3 chunking value; corpus and labels are unchanged. Protocol fix is committed locally; post-sync `make check` pending. Owner deferred P3 to #14's pre-evaluation gate. Worktree: `/tmp/opspilot-ai-c`.
+- B — [#16 local retrieval PR](https://github.com/NicoG2023/opspilot-ai/pull/16), F9–F11 fixes are pushed and synced with A; `CHUNKING_VERSION` is `sections-400-40-complete-section-v3`, and retrieval excludes older indexed versions until re-ingestion. `make check` (53 passed), `make integration` (15 passed), `make integration-isolation` (exit 0), and GitHub CI pass. [#18](https://github.com/NicoG2023/opspilot-ai/issues/18) remains limited to concurrent ingestion. Worktree: `/tmp/opspilot-ai-b`.
+- C — [#17 evaluation protocol PR](https://github.com/NicoG2023/opspilot-ai/pull/17), protocol/manifest use the same v3 chunking value; corpus and labels are unchanged. Post-sync `make check` passed (67 tests, runner type-check included) and GitHub CI passes. Owner deferred P3 to #14's pre-evaluation gate. Worktree: `/tmp/opspilot-ai-c`.
 - D — [#14 cited RAG report integration and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14); queued on A, B, C and explicit approval of the pre-run cost estimate.
 
 ## Shared contract
