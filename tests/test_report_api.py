@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from opspilot.api import create_app
 from opspilot.application.incidents import IncidentRecord
+from opspilot.application.knowledge import EvidenceChunk
 from opspilot.application.reports import (
     REPORT_PROMPT_SHA256,
     REPORT_PROMPT_VERSION,
@@ -46,7 +48,13 @@ class MemoryRepository:
 
 
 class FakeReportGenerator:
-    def __init__(self, output: IncidentReport | Exception | None = None) -> None:
+    def __init__(
+        self,
+        output: IncidentReport | Exception | None = None,
+        *,
+        retrieved_evidence: tuple[EvidenceChunk, ...] = (),
+        enable_rag: bool = False,
+    ) -> None:
         self.output = (
             output
             if output is not None
@@ -63,6 +71,8 @@ class FakeReportGenerator:
         )
         self.calls: list[tuple[IncidentRecord, ReportStrategy]] = []
         self.closed = False
+        self.retrieved_evidence = retrieved_evidence
+        self.enable_rag = enable_rag
 
     def generate(
         self, incident: IncidentRecord, *, strategy: ReportStrategy
@@ -70,7 +80,7 @@ class FakeReportGenerator:
         self.calls.append((incident, strategy))
         if isinstance(self.output, Exception):
             raise self.output
-        if strategy is not ReportStrategy.BASELINE:
+        if strategy is ReportStrategy.RAG and not self.enable_rag:
             raise ReportStrategyUnavailable
         return ReportGeneration(
             report=self.output,
@@ -84,6 +94,7 @@ class FakeReportGenerator:
             input_tokens=100,
             output_tokens=20,
             elapsed_ms=5,
+            retrieved_evidence=self.retrieved_evidence,
         )
 
     def close(self) -> None:
@@ -186,6 +197,55 @@ def test_rag_strategy_is_not_silently_fallen_back_to_baseline() -> None:
 
     assert response.status_code == 501
     assert generator.calls == [(repository.record, "rag")]
+
+
+def test_rag_report_returns_retrieved_evidence_metadata_without_text() -> None:
+    repository = MemoryRepository()
+    evidence = EvidenceChunk(
+        "payments-runbook", "a" * 64, "lines:7-14", "Pool saturation returns 503."
+    )
+    report = IncidentReport.model_validate(
+        {
+            "summary": "The pool may be saturated.",
+            "hypotheses": [
+                {
+                    "statement": "The connection pool may be exhausted.",
+                    "evidence": [
+                        {
+                            "source_id": evidence.source_id,
+                            "version": evidence.version,
+                            "locator": evidence.locator,
+                        }
+                    ],
+                }
+            ],
+            "abstained": False,
+            "missing_information": [],
+            "recommended_steps": [],
+            "limitations": [],
+        }
+    )
+    generator = FakeReportGenerator(
+        report, retrieved_evidence=(evidence,), enable_rag=True
+    )
+    client = client_for(repository, generator)
+
+    response = client.post(
+        f"/api/v1/incidents/{repository.record.id}/reports",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        json={"strategy": "rag"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == report.model_dump()
+    assert json.loads(response.headers["X-OpsPilot-Retrieved-Evidence"]) == [
+        {
+            "source_id": evidence.source_id,
+            "version": evidence.version,
+            "locator": evidence.locator,
+        }
+    ]
+    assert evidence.text not in response.text
 
 
 def test_report_endpoint_requires_authentication() -> None:
@@ -300,3 +360,21 @@ def test_baseline_rejects_model_generated_citations() -> None:
 
     assert response.status_code == 502
     assert "invented" not in response.text
+
+
+def test_baseline_rejects_retrieved_evidence_even_without_citations() -> None:
+    repository = MemoryRepository()
+    evidence = EvidenceChunk(
+        "payments-runbook", "a" * 64, "lines:7-14", "Pool saturation returns 503."
+    )
+    generator = FakeReportGenerator(retrieved_evidence=(evidence,))
+    client = client_for(repository, generator)
+
+    response = client.post(
+        f"/api/v1/incidents/{repository.record.id}/reports",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        json={"strategy": "baseline"},
+    )
+
+    assert response.status_code == 502
+    assert evidence.text not in response.text

@@ -1,6 +1,7 @@
 """Pinned direct OpenAI adapter for baseline incident reports."""
 
 import json
+from collections.abc import Sequence
 from time import perf_counter
 from typing import Literal, Protocol
 
@@ -8,6 +9,7 @@ from openai import OpenAI
 from openai.types.shared_params.reasoning import Reasoning
 
 from opspilot.application.incidents import IncidentRecord
+from opspilot.application.knowledge import EvidenceChunk
 from opspilot.application.reports import (
     REPORT_INSTRUCTIONS,
     REPORT_PROMPT_SHA256,
@@ -54,10 +56,18 @@ class _Client(Protocol):
     responses: _Responses
 
 
+class _Retriever(Protocol):
+    def search_with_usage(
+        self, query: str, *, scope_id: str, top_k: int
+    ) -> tuple[Sequence[EvidenceChunk], int]: ...
+
+
 class OpenAIReportGenerator:
     """Generate baseline reports using only the pinned OpenAI model."""
 
-    def __init__(self, client: _Client | None = None) -> None:
+    def __init__(
+        self, client: _Client | None = None, *, retriever: _Retriever | None = None
+    ) -> None:
         self._client = (
             client
             if client is not None
@@ -68,6 +78,7 @@ class OpenAIReportGenerator:
             )
         )
         self._owns_client = client is None
+        self._retriever = retriever
 
     def close(self) -> None:
         close = getattr(self._client, "close", None)
@@ -77,22 +88,44 @@ class OpenAIReportGenerator:
     def generate(
         self, incident: IncidentRecord, *, strategy: ReportStrategy
     ) -> ReportGeneration:
-        if strategy is not ReportStrategy.BASELINE:
+        retriever = self._retriever
+        if strategy is ReportStrategy.RAG and retriever is None:
             raise ReportStrategyUnavailable
 
         started = perf_counter()
+        incident_input = {
+            "title": incident.title,
+            "description": incident.description,
+            "service": incident.service,
+            "environment": incident.environment,
+            "severity": incident.severity,
+        }
+        evidence: Sequence[EvidenceChunk] = ()
+        embedding_tokens = 0
         try:
+            if strategy is ReportStrategy.RAG:
+                assert retriever is not None
+                evidence, embedding_tokens = retriever.search_with_usage(
+                    json.dumps(incident_input, ensure_ascii=False, sort_keys=True),
+                    scope_id=incident.scope_id,
+                    top_k=5,
+                )
+            model_input: dict[str, object] = dict(incident_input)
+            if strategy is ReportStrategy.RAG:
+                model_input["evidence"] = [
+                    {
+                        "source_id": item.source_id,
+                        "version": item.version,
+                        "locator": item.locator,
+                        "text": item.text,
+                    }
+                    for item in evidence
+                ]
             response = self._client.responses.parse(
                 model=MODEL,
                 instructions=REPORT_INSTRUCTIONS,
                 input=json.dumps(
-                    {
-                        "title": incident.title,
-                        "description": incident.description,
-                        "service": incident.service,
-                        "environment": incident.environment,
-                        "severity": incident.severity,
-                    },
+                    model_input,
                     ensure_ascii=False,
                     sort_keys=True,
                 ),
@@ -110,7 +143,12 @@ class OpenAIReportGenerator:
         usage = response.usage
         if report is None or usage is None:
             raise ReportGenerationError
-        if any(hypothesis.evidence for hypothesis in report.hypotheses):
+        available = {(item.source_id, item.version, item.locator) for item in evidence}
+        if any(
+            (reference.source_id, reference.version, reference.locator) not in available
+            for hypothesis in report.hypotheses
+            for reference in hypothesis.evidence
+        ):
             raise ReportGenerationError
 
         return ReportGeneration(
@@ -125,4 +163,6 @@ class OpenAIReportGenerator:
             input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens,
             elapsed_ms=round((perf_counter() - started) * 1000),
+            retrieved_evidence=tuple(evidence),
+            embedding_tokens=embedding_tokens,
         )
