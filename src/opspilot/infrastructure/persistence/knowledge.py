@@ -142,6 +142,7 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
         query: str,
         query_embedding: Sequence[float],
         embedding_model: str,
+        chunking_version: str,
         top_k: int,
     ) -> list[EvidenceChunk]:
         if not 1 <= top_k <= 50:
@@ -153,7 +154,9 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
             WITH current_documents AS (
                 SELECT DISTINCT ON (scope_id, source_id) id, scope_id, source_id
                 FROM documents
-                WHERE scope_id = :scope_id AND embedding_model = :embedding_model
+                WHERE scope_id = :scope_id
+                  AND embedding_model = :embedding_model
+                  AND chunking_version = :chunking_version
                 ORDER BY scope_id, source_id, created_at DESC, id DESC
             ), semantic AS (
                 SELECT c.id, row_number() OVER (
@@ -163,6 +166,7 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
                 JOIN current_documents AS d ON d.id = c.document_id
                 WHERE d.scope_id = :scope_id
                   AND c.embedding_model = :embedding_model
+                  AND c.chunking_version = :chunking_version
                 ORDER BY c.embedding <=> :query_embedding
                 LIMIT :candidate_limit
             ), lexical AS (
@@ -174,6 +178,8 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
                 FROM document_chunks AS c
                 JOIN current_documents AS d ON d.id = c.document_id
                 WHERE d.scope_id = :scope_id
+                  AND c.embedding_model = :embedding_model
+                  AND c.chunking_version = :chunking_version
                   AND c.search_vector @@ plainto_tsquery('english', :query)
                 ORDER BY ts_rank_cd(
                     c.search_vector, plainto_tsquery('english', :query)
@@ -204,6 +210,7 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
                     "query_embedding": list(query_embedding),
                     "scope_id": scope_id,
                     "embedding_model": embedding_model,
+                    "chunking_version": chunking_version,
                     "query": query,
                     "candidate_limit": max(top_k * 4, 20),
                     "top_k": top_k,

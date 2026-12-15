@@ -1,3 +1,4 @@
+import hashlib
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
@@ -7,8 +8,12 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql_text
 
-from opspilot.application.knowledge import DocumentInput
-from opspilot.infrastructure.knowledge.embeddings import EMBEDDING_DIMENSIONS
+from opspilot.application.knowledge import DocumentInput, IndexedChunk
+from opspilot.infrastructure.knowledge.chunking import CHUNKING_VERSION
+from opspilot.infrastructure.knowledge.embeddings import (
+    EMBEDDING_DIMENSIONS,
+    EMBEDDING_MODEL,
+)
 from opspilot.infrastructure.knowledge.ingestion import DocumentIngestor
 from opspilot.infrastructure.knowledge.retrieval import LocalRetriever
 from opspilot.infrastructure.persistence.knowledge import SqlAlchemyKnowledgeRepository
@@ -120,6 +125,50 @@ def test_retrieval_uses_only_latest_source_version(
 
     assert len(results) == 1
     assert "Current pool limit is 20" in results[0].text
+
+
+@pytest.mark.integration
+def test_retrieval_excludes_legacy_chunking_evidence_until_reingested(
+    knowledge_repository: SqlAlchemyKnowledgeRepository,
+) -> None:
+    embedder = DeterministicEmbedder()
+    content = "\n".join(
+        " ".join([f"pool capacity marker line{line}" for _ in range(50)])
+        for line in range(1, 10)
+    )
+    document = source(content, scope_id="payments-team", source_id="legacy-runbook")
+    content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    legacy_vector = [0.0] * EMBEDDING_DIMENSIONS
+    legacy_vector[0] = 1.0
+    knowledge_repository.save_document(
+        source=document,
+        version=content_hash,
+        content_hash=content_hash,
+        embedding_model=EMBEDDING_MODEL,
+        chunking_version="sections-400-40-line-locators-v2",
+        chunks=[
+            IndexedChunk(
+                "legacy-first", "lines:1-8", "pool stale evidence", legacy_vector
+            ),
+            IndexedChunk(
+                "legacy-second", "lines:8-9", "pool stale evidence", legacy_vector
+            ),
+        ],
+    )
+    retriever = LocalRetriever(knowledge_repository, embedder)
+
+    assert retriever.search("pool capacity", scope_id="payments-team") == []
+
+    ingestor = DocumentIngestor(knowledge_repository, embedder)
+    result = ingestor.ingest(document)
+    results = retriever.search("pool capacity", scope_id="payments-team")
+
+    assert result.created is True
+    assert result.version == content_hash
+    assert results
+    assert {item.version for item in results} == {content_hash}
+    assert {item.locator for item in results} == {"lines:1-9"}
+    assert CHUNKING_VERSION == "sections-400-40-complete-section-v3"
 
 
 @pytest.mark.integration

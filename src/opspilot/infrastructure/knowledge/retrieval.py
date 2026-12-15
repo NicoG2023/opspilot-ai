@@ -5,6 +5,7 @@ from opspilot.application.knowledge import (
     EvidenceChunk,
     KnowledgeRepository,
 )
+from opspilot.infrastructure.knowledge.chunking import CHUNKING_VERSION
 
 
 class LocalRetriever:
@@ -31,5 +32,6 @@ class LocalRetriever:
             query=query,
             query_embedding=vectors[0],
             embedding_model=self._embedder.model,
+            chunking_version=CHUNKING_VERSION,
             top_k=top_k,
         )

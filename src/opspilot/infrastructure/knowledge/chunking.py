@@ -5,7 +5,7 @@ import re
 
 from opspilot.application.knowledge import TextChunk
 
-CHUNKING_VERSION = "sections-400-40-line-locators-v2"
+CHUNKING_VERSION = "sections-400-40-complete-section-v3"
 _MAX_WORDS = 400
 _OVERLAP_WORDS = 40
 _HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+|$)(.*?)\s*$")

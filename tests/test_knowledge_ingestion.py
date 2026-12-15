@@ -296,7 +296,7 @@ def test_reingest_updates_source_metadata_without_reembedding() -> None:
         updated.source_id,
         result.version,
         embedder.model,
-        "sections-400-40-line-locators-v2",
+        chunking.CHUNKING_VERSION,
     )
     assert result.created is False
     assert repository.metadata[key] == updated

@@ -102,5 +102,6 @@ class KnowledgeRepository(Protocol):
         query: str,
         query_embedding: Sequence[float],
         embedding_model: str,
+        chunking_version: str,
         top_k: int,
     ) -> list[EvidenceChunk]: ...
