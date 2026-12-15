@@ -4,16 +4,13 @@
 Complete the paired, reproducible baseline-versus-RAG evaluation on authorized/synthetic incident cases. GPT-6 Luna and text-embedding-3-small are pinned; any provider/model change needs explicit owner authorization.
 
 ## Next step
-Run the combined checks on the B-synced C snapshot, then merge C if they pass. Start D only after #14's dataset and returned-model preflight checks are satisfied and the owner explicitly approves the pre-run cost estimate. Keep development and CI offline and the initial spend below USD 1.
+Begin #14's integration work offline now that A, B, and C are merged. Before any paid call, provide an estimate covering the minimal model-identity preflight, cache-aware embeddings, both report modes, zero retries, and a safety margin; wait for explicit owner approval and keep the total below USD 1. Stop if the returned model identifier differs from `gpt-6-luna`; do not change provider/model without explicit authorization.
 
 ## Active tracks
-- A — [#15 baseline API PR](https://github.com/NicoG2023/opspilot-ai/pull/15), merged as `c5e242b`; returned-model observation remains a #14 pre-evaluation gate. No model/provider change.
-- B — [#16 local retrieval PR](https://github.com/NicoG2023/opspilot-ai/pull/16), merged as `fbcfd65`. `CHUNKING_VERSION` is `sections-400-40-complete-section-v3`, and retrieval excludes older indexed versions until re-ingestion. `make check` (53 passed), `make integration` (15 passed), `make integration-isolation` (exit 0), and GitHub CI passed. [#18](https://github.com/NicoG2023/opspilot-ai/issues/18) remains limited to concurrent ingestion.
-- C — [#17 evaluation protocol PR](https://github.com/NicoG2023/opspilot-ai/pull/17); protocol and generated run manifests use `sections-400-40-complete-section-v3`. The frozen dataset manifest records the corpus/dataset version, not the chunking version; corpus and labels are unchanged. Owner deferred P3 to #14's pre-evaluation gate. Worktree: `/tmp/opspilot-ai-c`.
-- D — [#14 cited RAG report integration and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14); queued on A, B, C and explicit approval of the pre-run cost estimate.
+- D — [#14 cited RAG reports and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14), ready to start offline. Dependencies A (#15), B (#16), and C (#17) are merged. Before a paid preflight, the owner must approve an estimate covering that request, cache-aware embeddings, both report modes, zero retries, and margin. Validate the canonical dataset and reject retrieval evidence on baseline before the frozen run.
 
 ## Shared contract
-- [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate.
+- [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate. Retrieval and evaluation both use `sections-400-40-complete-section-v3`.
 - [Mission](mission/CHALLENGE.md) and [DR-0001](decisions/DR-0001-rag-evaluation-first.md) remain canonical for the product goal.
 
 ## References
