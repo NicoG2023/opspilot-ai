@@ -21,11 +21,10 @@ from evaluations.runner import (
     PRICING_CHECKED_AT,
     PRICING_SOURCE_URL,
     ModelOutput,
-    frozen_corpus_identity,
+    _validated_frozen_corpus,
     load_cases,
     model_output_from_api,
     run_paired,
-    validate_evaluation_contract,
     write_run,
 )
 from opspilot.api import create_app
@@ -56,7 +55,7 @@ def estimate_frozen_run() -> dict[str, object]:
         for case in load_cases(ROOT / "datasets" / "evaluation" / "cases.jsonl")
         if case.split == "test"
     ]
-    corpus = (ROOT / frozen_corpus_identity()["path"]).read_text()
+    _, corpus, _ = _validated_frozen_corpus()
     report_calls = len(cases) * 2
     input_tokens = report_calls * ESTIMATED_INPUT_TOKENS_PER_REPORT
     output_tokens = report_calls * 1024
@@ -96,7 +95,7 @@ def estimate_frozen_run() -> dict[str, object]:
 
 
 def _run_frozen(output_dir: Path) -> None:
-    evidence_allowlist = validate_evaluation_contract()
+    corpus_identity, corpus_text, evidence_allowlist = _validated_frozen_corpus()
     database_url = os.environ["DATABASE_URL"]
     bearer_token = os.environ["OPSPILOT_API_TOKEN"]
     scope_id = os.environ["OPSPILOT_SCOPE_ID"]
@@ -139,8 +138,6 @@ def _run_frozen(output_dir: Path) -> None:
             "output_tokens": preflight.usage.output_tokens,
         }
 
-        corpus_identity = frozen_corpus_identity()
-        corpus_text = (ROOT / corpus_identity["path"]).read_text()
         embedding_result = ingestor.ingest(
             DocumentInput(
                 source_id=corpus_identity["source_id"],

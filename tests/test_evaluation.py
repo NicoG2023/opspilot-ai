@@ -1,4 +1,5 @@
 import json
+import shutil
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -134,8 +135,17 @@ def test_runtime_chunking_corpus_and_evidence_match_frozen_protocol(
         validate_evaluation_contract()
 
 
-def test_frozen_corpus_identity_is_shared_by_protocol_manifest_and_runner(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("protocol_field", "wrong"),
+    [
+        ("corpus_path", "datasets/corpus/other.md"),
+        ("corpus_uri", "other://corpus"),
+        ("corpus_source_id", "wrong-source"),
+        ("corpus_version", "0" * 64),
+    ],
+)
+def test_frozen_corpus_identity_rejects_protocol_drift(
+    monkeypatch: pytest.MonkeyPatch, protocol_field: str, wrong: str
 ) -> None:
     identity = evaluation_runner.frozen_corpus_identity()
 
@@ -145,10 +155,93 @@ def test_frozen_corpus_identity_is_shared_by_protocol_manifest_and_runner(
     assert identity["version"] == RETRIEVAL_CONFIG["corpus_version"]
 
     protocol = dict(PROTOCOL)
-    protocol["retrieval_config"] = dict(RETRIEVAL_CONFIG, corpus_source_id="wrong")
+    protocol["retrieval_config"] = dict(RETRIEVAL_CONFIG, **{protocol_field: wrong})
     monkeypatch.setattr(evaluation_runner, "_protocol", lambda: protocol)
     with pytest.raises(ValueError, match="identity does not match"):
         evaluation_runner.frozen_corpus_identity()
+
+
+@pytest.mark.parametrize(
+    ("field", "wrong"),
+    [
+        ("path", "datasets/corpus/other.md"),
+        ("source_uri", "other://corpus"),
+        ("source_id", "wrong-source"),
+        ("version", "0" * 64),
+    ],
+)
+def test_frozen_corpus_identity_rejects_manifest_drift(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, field: str, wrong: str
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    corpus = tmp_path / "datasets" / "corpus"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    corpus.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    shutil.copy2(ROOT / "datasets/evaluation/cases.jsonl", dataset / "cases.jsonl")
+    shutil.copy2(
+        ROOT / "datasets/corpus/payments-synthetic.md", corpus / "payments-synthetic.md"
+    )
+    manifest_path = dataset / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["corpus_references"][0][field] = wrong
+    manifest_path.write_text(json.dumps(manifest))
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+
+    with pytest.raises(ValueError, match="identity does not match"):
+        evaluation_runner.frozen_corpus_identity()
+
+
+def test_frozen_corpus_identity_rejects_path_escape(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    manifest_path = dataset / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["corpus_references"][0]["path"] = "../../outside.md"
+    manifest_path.write_text(json.dumps(manifest))
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+
+    with pytest.raises(ValueError, match="stay inside the repository"):
+        evaluation_runner.frozen_corpus_identity()
+
+
+def test_validated_corpus_snapshot_is_unchanged_by_later_file_edit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    corpus_dir = tmp_path / "datasets" / "corpus"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    corpus_dir.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    shutil.copy2(ROOT / "datasets/evaluation/cases.jsonl", dataset / "cases.jsonl")
+    corpus_path = corpus_dir / "payments-synthetic.md"
+    shutil.copy2(ROOT / "datasets/corpus/payments-synthetic.md", corpus_path)
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+
+    identity, validated_text, references = evaluation_runner._validated_frozen_corpus()
+    corpus_path.write_text("changed after validation")
+
+    assert validated_text != corpus_path.read_text()
+    assert identity["source_id"] == RETRIEVAL_CONFIG["corpus_source_id"]
+    assert all(reference[1] == identity["version"] for reference in references)
 
 
 def test_conflicting_case_labels_are_derived_from_each_incident() -> None:

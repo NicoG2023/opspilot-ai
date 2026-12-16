@@ -66,8 +66,8 @@ def frozen_corpus_identity() -> dict[str, str]:
     return identity
 
 
-def validate_evaluation_contract() -> frozenset[Reference]:
-    """Fail before generation if the frozen corpus and retrieval contract drift."""
+def _validated_frozen_corpus() -> tuple[dict[str, str], str, frozenset[Reference]]:
+    """Return the exact corpus snapshot whose identity and evidence were validated."""
     protocol = _protocol()
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
     identity = frozen_corpus_identity()
@@ -96,7 +96,12 @@ def validate_evaluation_contract() -> frozenset[Reference]:
                 raise ValueError(
                     f"evaluation evidence for {case.case_id} does not resolve to the frozen corpus"
                 )
-    return frozen_references
+    return identity, corpus, frozen_references
+
+
+def validate_evaluation_contract() -> frozenset[Reference]:
+    """Fail before generation if the frozen corpus and retrieval contract drift."""
+    return _validated_frozen_corpus()[2]
 
 
 def generation_parameters_from_headers(
