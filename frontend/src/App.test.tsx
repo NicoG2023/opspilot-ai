@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 describe('dashboard demo and live gate', () => {
   beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => cleanup());
   it('renders the synthetic report and performs no network requests in demo mode', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     render(<App />);
@@ -54,5 +56,43 @@ describe('dashboard demo and live gate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load incident' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('404: Incident not found'));
     expect(document.querySelector('.generate')).toBeDisabled();
+  });
+  it('creates and generates a synthetic report without any network requests', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getAllByRole('button', { name: 'New incident' })[0]);
+    await user.type(screen.getByPlaceholderText('e.g. Payment API returns 503'), 'Demo created incident');
+    await user.type(screen.getByPlaceholderText('What happened? Include observed symptoms.'), 'Synthetic test description');
+    await user.type(screen.getByPlaceholderText('payments-api'), 'test-service');
+    await user.type(screen.getByPlaceholderText('staging'), 'demo');
+    await user.click(screen.getByRole('button', { name: 'Create incident' }));
+    await waitFor(() => expect(screen.getAllByText('Demo created incident').length).toBeGreaterThan(0));
+    expect(screen.getByText('No report yet')).toBeInTheDocument();
+    fireEvent.click(document.querySelector('.generate')!);
+    expect(screen.getByText(/likely connection-pool saturation/)).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it('returns focus to the New incident trigger when Escape closes the modal', async () => {
+    render(<App />);
+    const trigger = screen.getAllByRole('button', { name: 'New incident' })[0];
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.getByPlaceholderText('e.g. Payment API returns 503')).toHaveFocus());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+  it('shows incident creation failures inside the create dialog', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: 'Invalid or missing bearer token' }), { status: 401 }));
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Local API/ })[0]);
+    fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: 'bad-token' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'New incident' })[0]);
+    fireEvent.change(screen.getByPlaceholderText('e.g. Payment API returns 503'), { target: { value: 'API failure' } });
+    fireEvent.change(screen.getByPlaceholderText('What happened? Include observed symptoms.'), { target: { value: 'Test' } });
+    fireEvent.change(screen.getByPlaceholderText('payments-api'), { target: { value: 'service' } });
+    fireEvent.change(screen.getByPlaceholderText('staging'), { target: { value: 'local' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create incident' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('401: Invalid or missing bearer token'));
   });
 });

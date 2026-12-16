@@ -10,6 +10,8 @@ npm install
 npm run dev
 ```
 
+Prerequisites: Node.js 22.12 or newer and npm 10 or newer. `package-lock.json` pins the frontend dependency tree.
+
 The dashboard opens at `http://127.0.0.1:5173`. It starts in **Demo** mode with deterministic synthetic incidents, report, and evidence. This mode does not make network requests. It is safe to use without API credentials.
 
 ## Connect to the local API
@@ -22,6 +24,7 @@ Creating an incident calls the local API. Generating a report requires a separat
 
 ```sh
 npm test
+npm run lint
 npm run typecheck
 npm run build
 ```
