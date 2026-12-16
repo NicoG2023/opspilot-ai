@@ -8,8 +8,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from mcp import Client
+from mcp import Client as MCPClient
 
+import opspilot.infrastructure.mcp_demo.client as demo_client
 from opspilot.infrastructure.mcp_demo.client import _decode_result, call_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -80,7 +81,7 @@ def test_client_calls_synthetic_tool_through_local_mcp_server(
 
 def test_server_rejects_invalid_arguments(local_server: int) -> None:
     async def call() -> bool:
-        async with Client(f"http://127.0.0.1:{local_server}/mcp") as client:
+        async with MCPClient(f"http://127.0.0.1:{local_server}/mcp") as client:
             result = await client.call_tool(
                 "search_logs", {"service": "payments-api", "window_minutes": 0}
             )
@@ -119,6 +120,59 @@ def test_client_reports_server_disconnect() -> None:
         if isinstance(error, BaseExceptionGroup):
             pending.extend(error.exceptions)
     pytest.fail("connection failure was not reported by the MCP client")
+
+
+def test_client_timeout_bounds_server_that_accepts_without_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        accepted = asyncio.Event()
+        stop_server = asyncio.Event()
+
+        async def stall(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            await reader.read(65_536)
+            accepted.set()
+            await stop_server.wait()
+            writer.close()
+            await writer.wait_closed()
+
+        server = await asyncio.start_server(stall, "127.0.0.1", 0)
+        port = int(server.sockets[0].getsockname()[1])
+
+        class ClientWithoutReadTimeout:
+            def __init__(self, url: str, **_: object) -> None:
+                self.client = MCPClient(url, read_timeout_seconds=None)
+
+            async def __aenter__(self) -> MCPClient:
+                return await self.client.__aenter__()
+
+            async def __aexit__(self, *args: object) -> bool | None:
+                return await self.client.__aexit__(*args)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(demo_client, "Client", ClientWithoutReadTimeout)
+        started = time.monotonic()
+        try:
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(
+                    call_tool(
+                        "search_logs",
+                        {"service": "payments-api", "window_minutes": 30},
+                        port=port,
+                    ),
+                    timeout=12,
+                )
+        finally:
+            stop_server.set()
+            server.close()
+            await server.wait_closed()
+
+        elapsed = time.monotonic() - started
+        assert accepted.is_set()
+        assert elapsed < 11.5
+
+    asyncio.run(run())
 
 
 def test_client_rejects_malformed_tool_results() -> None:
