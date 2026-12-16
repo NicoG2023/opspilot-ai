@@ -10,6 +10,8 @@
   "provenance": "Project-authored synthetic incident scenarios and reference labels; no third-party documents or private data.",
   "corpus_references": [
     {
+      "path": "datasets/corpus/payments-synthetic.md",
+      "source_uri": "datasets/corpus/payments-synthetic.md",
       "source_id": "synthetic-runbook-payments-v1",
       "version": "a241a1fd6570879d979bf440d2a85daefa0f7d9b40e7b37c4350a3349e6f7dae",
       "locators": [
