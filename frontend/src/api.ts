@@ -1,8 +1,7 @@
 import type { Incident, Report } from './data';
 export async function apiRequest<T>(base: string, token: string, path: string, init: RequestInit = {}): Promise<T> {
   const url = new URL(path, base);
-  const loopback = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
-  if (!loopback(url.hostname) || !loopback(window.location.hostname)) throw new Error('Local API mode only works from a loopback address. Your bearer token was not sent.');
+  if (url.origin !== 'http://127.0.0.1:8000' || window.location.origin !== 'http://127.0.0.1:5173') throw new Error('Local API mode only works through the documented Vite proxy. Your bearer token was not sent.');
   const response = await fetch(path, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers } });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
