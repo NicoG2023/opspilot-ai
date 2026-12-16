@@ -6,7 +6,7 @@ Local React, TypeScript, and Vite portfolio UI for synthetic incident investigat
 
 ```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 

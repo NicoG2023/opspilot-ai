@@ -15,4 +15,8 @@ describe('local API request boundary', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 'not_ready' }), { status: 503 }));
     await expect(apiRequest('http://127.0.0.1:8000', '', '/health/ready')).rejects.toThrow('503: not ready');
   });
+  it('formats FastAPI validation detail arrays into readable errors', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: [{ msg: 'title must not be blank' }, { msg: 'service is required' }] }), { status: 422 }));
+    await expect(apiRequest('http://127.0.0.1:8000', '', '/api/v1/incidents')).rejects.toThrow('422: title must not be blank; service is required');
+  });
 });

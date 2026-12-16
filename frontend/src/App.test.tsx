@@ -95,4 +95,32 @@ describe('dashboard demo and live gate', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create incident' }));
     await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('401: Invalid or missing bearer token'));
   });
+  it('clears a previous API report when a second incident is created', async () => {
+    const user = userEvent.setup();
+    const report = { summary: 'Previous report', hypotheses: [], abstained: true, missing_information: [], recommended_steps: [], limitations: [] };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (init?.method === 'POST' && path === '/api/v1/incidents') return new Response(JSON.stringify({ id: 'new-id', title: 'Second incident', description: 'New', service: 'payments', environment: 'staging', severity: 'medium', created_at: '2026-12-15T00:00:00Z' }), { status: 201 });
+      if (path.endsWith('/reports')) return new Response(JSON.stringify(report), { status: 200 });
+      return new Response(JSON.stringify({ id: 'first-id', title: 'First incident', description: 'Old', service: 'payments', environment: 'staging', severity: 'high', created_at: '2026-12-15T00:00:00Z' }), { status: 200 });
+    });
+    render(<App />);
+    await user.click(screen.getAllByRole('button', { name: /Local API/ })[0]);
+    await user.type(screen.getByLabelText('Bearer token'), 'local-token');
+    await user.type(screen.getByPlaceholderText('Paste incident UUID'), 'first-id');
+    await user.click(screen.getByRole('button', { name: 'Load incident' }));
+    await waitFor(() => expect(screen.getAllByText('First incident').length).toBeGreaterThan(0));
+    await user.click(document.querySelector('.generate')!);
+    await user.click(screen.getByRole('button', { name: /Continue/ }));
+    await waitFor(() => expect(screen.getByText('Previous report')).toBeInTheDocument());
+    await user.click(screen.getAllByRole('button', { name: 'New incident' })[0]);
+    await user.type(screen.getByPlaceholderText('e.g. Payment API returns 503'), 'Second incident');
+    await user.type(screen.getByPlaceholderText('What happened? Include observed symptoms.'), 'New');
+    await user.type(screen.getByPlaceholderText('payments-api'), 'payments');
+    await user.type(screen.getByPlaceholderText('staging'), 'staging');
+    await user.click(screen.getByRole('button', { name: 'Create incident' }));
+    await waitFor(() => expect(screen.getAllByText('Second incident').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Previous report')).not.toBeInTheDocument();
+    expect(screen.getByText('No report yet')).toBeInTheDocument();
+  });
 });
