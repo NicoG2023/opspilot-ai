@@ -1,0 +1,13 @@
+{
+  "logs": [
+    {"service": "payments-api", "severity": "error", "minutes_ago": 2, "message": "Synthetic upstream timeout after deployment."},
+    {"service": "payments-api", "severity": "warning", "minutes_ago": 8, "message": "Synthetic connection pool utilization reached 82%."},
+    {"service": "payments-api", "severity": "error", "minutes_ago": 21, "message": "Synthetic health check returned HTTP 503."},
+    {"service": "identity-api", "severity": "info", "minutes_ago": 4, "message": "Synthetic token cache refreshed."}
+  ],
+  "deployments": [
+    {"service": "payments-api", "minutes_ago": 12, "version": "demo-2026.12.15.1", "status": "completed"},
+    {"service": "payments-api", "minutes_ago": 96, "version": "demo-2026.12.14.3", "status": "completed"},
+    {"service": "identity-api", "minutes_ago": 40, "version": "demo-2026.12.15.0", "status": "completed"}
+  ]
+}
