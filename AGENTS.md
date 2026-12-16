@@ -20,6 +20,7 @@ See the mission and blueprint for product goals, scope, and design details.
 - `kb/ACTIVE.md` — current work index, next gates, blockers, and relevant links.
 - `kb/decisions/` — durable decisions, rationale, evidence, and supersession history.
 - `kb/lessons/` — reusable working rules and when to apply them.
+- `kb/retrospectives/` — concise execution metrics and reusable coordination findings.
 - `kb/mission/CHALLENGE.md` — mission, success criteria, and project boundaries.
 - `LICENSE` — Apache License 2.0 for OpsPilot AI code; third-party materials retain their own terms.
 - `docs/PROJECT_BLUEPRINT.md` — product specification, technical requirements, and roadmap; proposals are not proof of implementation.
@@ -63,14 +64,15 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 ## Code Review Rules
 - Compare the full diff with the issue, contracts, decisions, and current code; inspect high-risk changes line by line.
 - Report actionable findings with priority, `file:line`, a failing scenario, and evidence. An empty review is valid.
-- Triage with `FIX_NOW`, `DEFER_TO_ISSUE`, or `DISCARD`; use `ASK` when uncertain, and do not edit during triage.
-- Self-review is not independent review. A functional PR is merge-ready only after independent review of the final integration snapshot and disposition of all findings. Follow [the code-review lesson](kb/lessons/code-review.md).
+- Keep review, triage, and integration responsibilities distinct. Self-review is not independent review; merge gates follow [the code-review lesson](kb/lessons/code-review.md).
 
 ## Working conventions
 - Inspect Git status first and preserve unrelated changes.
 - Keep work within the agreed task scope; do not implement roadmap items implicitly.
 - For product changes, use one issue, one branch, and one pull request.
-- Use isolated Git worktrees for parallel implementation tracks.
+- Use isolated Git worktrees for parallel tracks. Name the implementer, shared-file steward, triage owner, reviewer,
+  integrator, and merge order before edits. Other orchestrators may edit shared files in their worktrees after
+  coordination; the integrator alone reconciles shared changes and owns `kb/ACTIVE.md`.
 - Knowledge base maintenance and minor documentation changes may use direct commits
   to `main` with explicit owner authorization.
 - Do not merge pull requests or push directly to `main` without explicit owner authorization.
@@ -88,8 +90,7 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - Keep kb/ACTIVE.md current. Rewrite existing rows instead of appending progress logs.
 - Remove completed tracks from the active index.
 - Keep ACTIVE.md under 100 lines.
-- Coordinate ACTIVE.md updates through the
-  orchestrating session when working in parallel.
+- Publish `ACTIVE.md` through the owner-authorized integration route before closing a plan; completed work is not closed out while its context is only local or uncommitted.
 - Keep one canonical source: research notes hold reusable evidence; Decision Records hold decisions and rationale. Link related notes instead of copying them.
 - Create research and lesson notes only for reusable findings. Research records the question, dated sources, findings, and limitations; lessons state the rule, why it exists, and when/how to apply it.
 - When planning, creating, or updating GitHub issues, follow [the issue-authoring lesson](kb/lessons/issue-authoring.md). For a proposed batch, present its titles, sizes, and conflicts for owner review before publishing; create or update issues after approval.
@@ -97,6 +98,8 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - Promote memory to a lesson when it generalizes across tasks, to `AGENTS.md` when every session needs it, or to an automated guard when it is mechanically checkable and repeatedly missed. The owner decides promotions; remove promoted entries from active memory.
 - When closing a working session, perform a brief retrospective of corrections and reusable learning.
   If there are none, create no knowledge-base entry.
+- For multi-orchestrator runs, record duration bounds, PRs integrated, findings by severity, correction rounds,
+  and owner interventions from existing timestamps and ledgers; add no telemetry.
 
 ## Definition of done
 - The task's agreed acceptance criteria are met, and the change stays within scope.
@@ -104,10 +107,12 @@ GitHub-side branch protections have not been verified; do not assume they exist.
 - The diff is reviewed for unintended changes, and relevant documentation is updated.
 - Remaining risks and unverified behavior are stated.
 - The project owner reviews the changes and explicitly authorizes integration.
+- Close parallel plans only after joint gates, issue dispositions, and published `ACTIVE.md` are current.
 
 ## Verification
 - For behavior changes, use red/green TDD: add a focused test first, run it and capture the expected failure before implementing, then run the same test and capture the pass.
 - Before commit, prove the new tests fail when the production change is reverted while keeping the tests. Use an isolated checkout or a carefully scoped revert check; never risk unrelated or parallel worktree changes.
 - Before opening or updating a PR, critically review the complete diff against every acceptance criterion. Check adverse cases and regressions in adjacent paths, shared configuration, and resource cleanup; run targeted checks and report any gap.
+- For frontend dependency changes, classify `npm audit` findings by severity and runtime/development path; keep security audit work separate from version alignment.
 - Verification only gets tighter. Do not skip, delete, or weaken tests or checks to get green; if a check seems wrong, stop and explain why.
 - Before saying "done", run `make check` and any task-specific gate such as `make integration`. Report commands and results as evidence, list checks not run and why, and never claim a red phase without its observed output.

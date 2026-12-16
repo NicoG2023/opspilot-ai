@@ -4,14 +4,20 @@
 Complete the paired, reproducible baseline-versus-RAG evaluation on authorized/synthetic incident cases. GPT-6 Luna and text-embedding-3-small are pinned; any provider/model change needs explicit owner authorization.
 
 ## Next step
-The #14/#18 implementation is integrated. Before any real provider call, the owner must review and explicitly approve the current estimate and gate in [the evaluation README](../evaluations/README.md). The frozen runner stops on a model mismatch and refuses an estimate below its computed cost or at/above USD 1. Do not change provider/model without explicit authorization.
+PRs #25, #26, #30, and #27 are integrated; joint gates pass. Keep #14 blocked until corpus artifact follow-up [#35](https://github.com/NicoG2023/opspilot-ai/issues/35) is independently reviewed and closed. Then recheck pricing, refresh the USD 0.2725 no-call estimate, and obtain separate explicit owner approval before any provider call. Do not change provider/model without explicit authorization.
 
 ## Active tracks
-- D — [#14 cited RAG reports and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14). Implementation is integrated in PR #19; the authorized 30-case real run remains pending. The owner must separately approve the current estimate in [the evaluation README](../evaluations/README.md) before any provider call. Stop on a model mismatch; do not change provider/model without explicit authorization. No paid call has been made.
+- D — [#14 cited RAG reports and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14). The 30-case real run remains pending. The no-call estimate is USD 0.2725; recheck pricing and obtain separate explicit owner approval before any provider call. Stop on a model mismatch; keep provider/model pins unchanged. No paid call has been made.
 
 ## Deferred backlog
-- [#21 concurrent-ingestion robustness](https://github.com/NicoG2023/opspilot-ai/issues/21) — pool pressure, cleanup-error preservation, and bounded lock-release verification.
-- [#22 canonical frozen-corpus identity](https://github.com/NicoG2023/opspilot-ai/issues/22) — remove duplicated corpus identity literals from the runner.
+- [#28](https://github.com/NicoG2023/opspilot-ai/issues/28) — persistence lock cleanup test hardening.
+- [#31](https://github.com/NicoG2023/opspilot-ai/issues/31) — MCP client error tests and advertised tool schema bounds.
+- [#32](https://github.com/NicoG2023/opspilot-ai/issues/32) — dashboard accessibility audit.
+- [#33](https://github.com/NicoG2023/opspilot-ai/issues/33) — dashboard dependency-major alignment.
+- [#34](https://github.com/NicoG2023/opspilot-ai/issues/34) — independent frontend dependency security audit; run after #33 to classify remaining advisories.
+- [#35](https://github.com/NicoG2023/opspilot-ai/issues/35) — corpus snapshot integrity through evaluation artifact validation; blocks the #14 real run.
+- Agentic investigation beyond OP-402's local read-only MCP tools, including workflow orchestration, checkpoints, approvals, and write actions — defer until the core RAG comparison is complete.
+- Dashboard, traditional ML, and AWS deployment remain later optional roadmap tracks.
 
 ## Shared contract
 - [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate. Retrieval and evaluation both use `sections-400-40-complete-section-v3`.

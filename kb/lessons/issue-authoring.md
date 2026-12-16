@@ -8,7 +8,7 @@ Before proposing or changing backlog items, inspect the current repository and l
 
 For a proposed batch, show the issue titles, relative size (S/M/L), dependencies, textual and semantic conflicts, and proposed merge order before publishing. Wait for the owner's approval of that plan, then create or update the issues. A planning request alone does not authorize publishing. If the owner has already approved the exact issue set and asks for publication, proceed without requesting approval again.
 
-Write one issue per independently mergeable, end-to-end behavior. Avoid splitting one behavior into horizontal implementation phases. If the work is too large for a reviewable PR, make smaller issues that each deliver a usable behavior. When a plan needs more than five issues, include an epic linking them.
+Write one issue per independently mergeable, end-to-end behavior. Group related review findings that share behavior and ownership; do not create one issue per finding. Map every `DEFER_TO_ISSUE` ledger row to an existing issue or an owner-approved grouped issue. Avoid splitting one behavior into horizontal implementation phases. If the work is too large for a reviewable PR, make smaller issues that each deliver a usable behavior. When a plan needs more than five issues, include an epic linking them.
 
 Use these six sections in every implementation issue:
 

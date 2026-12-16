@@ -18,10 +18,10 @@ Before merging, confirm the PR head and base still match the reviewed snapshot. 
 
 ## Triage
 
-Keep one ledger row per finding:
+Keep one canonical ledger per PR across snapshots. Give each finding a stable ID; retain earlier findings and dispositions as the head/base changes, update their status, and append new findings rather than replacing the ledger.
 
-| ID | Source | Priority | Finding and evidence | Verdict | Disposition |
-|---|---|---|---|---|---|
+| ID | Source | Head/base | Priority | Finding and evidence | Verdict | Disposition/status |
+|---|---|---|---|---|---|---|
 
 - **P0** blocks merge; **P1** must be fixed in this PR; **P2** is follow-up.
 - **FIX_NOW** when a finding breaks the stated intent or a required invariant, including security/data exposure, serious performance regression, missing behavior coverage, introduced duplication, or documented architecture deviation.
@@ -31,7 +31,7 @@ Keep one ledger row per finding:
 
 Do not edit code or post review comments during triage. Show the ledger for a human decision first. After the owner approves fixes, group FIX_NOW changes into one round, recheck adjacent paths and regressions, and re-review the changed behavior. Stop when no P0/P1 findings remain; do not keep expanding scope with low-priority observations. The owner decides integration.
 
-For parallel PRs, the orchestrator prepares one consolidated ledger that preserves each source finding and proposed disposition, then presents it for owner approval before delegating fixes.
+Keep roles explicit: the independent reviewer reports findings against an exact head/base; the triage owner reconciles all review sources in the canonical ledger and proposes dispositions; the owner approves dispositions; the integrator synchronizes branches, checks the final merge tree and gates, and performs authorized merges. One person may hold multiple roles, but each responsibility stays explicit. Group related deferred findings into one follow-up issue and link every deferred ledger row to it before declaring the PR ready to merge.
 
 ## Source
 
