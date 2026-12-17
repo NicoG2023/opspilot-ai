@@ -288,6 +288,95 @@ def test_artifact_helpers_use_the_validated_corpus_snapshot(
     assert (output / "human-review-scores.json").exists()
 
 
+def test_full_frozen_summary_keeps_the_validated_corpus_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    corpus_dir = tmp_path / "datasets" / "corpus"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    corpus_dir.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    shutil.copy2(ROOT / "datasets/evaluation/cases.jsonl", dataset / "cases.jsonl")
+    corpus_path = corpus_dir / "payments-synthetic.md"
+    shutil.copy2(ROOT / "datasets/corpus/payments-synthetic.md", corpus_path)
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+    results = [
+        real_pair(case)
+        for case in load_cases(dataset / "cases.jsonl")
+        if case.split == "test"
+    ]
+    snapshot = corpus_path.read_text()
+    validate_evaluation_contract()
+    corpus_path.write_text("edited after the run snapshot was validated")
+    monkeypatch.setattr(
+        evaluation_runner,
+        "validate_evaluation_contract",
+        lambda: pytest.fail("live corpus contract was re-read"),
+    )
+
+    summary = summarize(results, frozen_corpus=snapshot)
+
+    assert summary["frozen_test_complete"] is True
+
+
+def test_human_review_finalization_uses_the_recorded_corpus_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    corpus_dir = tmp_path / "datasets" / "corpus"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    corpus_dir.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    shutil.copy2(ROOT / "datasets/evaluation/cases.jsonl", dataset / "cases.jsonl")
+    corpus_path = corpus_dir / "payments-synthetic.md"
+    shutil.copy2(ROOT / "datasets/corpus/payments-synthetic.md", corpus_path)
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+    results = [
+        real_pair(case)
+        for case in load_cases(dataset / "cases.jsonl")
+        if case.split == "test"
+    ]
+    snapshot = corpus_path.read_text()
+    validate_evaluation_contract()
+    output = tmp_path / "results" / "complete-snapshot"
+    write_run(
+        output,
+        results,
+        dataset_version="0.2.0",
+        protocol_version="0.2.0",
+        commit="reviewed-commit",
+        corpus_version=CORPUS_VERSION,
+        retrieval_config=RETRIEVAL_CONFIG,
+        real_execution=True,
+        frozen_corpus=snapshot,
+    )
+    corpus_path.write_text("edited after the run snapshot was validated")
+    key = json.loads((output / "human-review-key.json").read_text())
+    monkeypatch.setattr(
+        evaluation_runner,
+        "validate_evaluation_contract",
+        lambda: pytest.fail("live corpus contract was re-read"),
+    )
+
+    finalize_human_review(
+        output,
+        results,
+        {review_id: True for review_id in key},
+    )
+
+    assert (output / "human-review-scores.json").exists()
+
+
 def test_artifact_writer_rejects_caller_fabricated_corpus_references(
     tmp_path: Path,
 ) -> None:

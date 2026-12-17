@@ -811,6 +811,7 @@ def summarize(
                 if human_correctness is not None
                 else None,
                 _include_splits=False,
+                frozen_corpus=frozen_corpus,
             )
             for split in splits
         }
@@ -820,6 +821,7 @@ def summarize(
                 [result for result in results if result.family == family],
                 _scores_for_results(human_correctness, results, family=family),
                 _include_splits=False,
+                frozen_corpus=frozen_corpus,
             )
             for family in families
         }
@@ -829,6 +831,7 @@ def summarize(
                 [result for result in results if result.case_type == case_type],
                 _scores_for_results(human_correctness, results, case_type=case_type),
                 _include_splits=False,
+                frozen_corpus=frozen_corpus,
             )
             for case_type in case_types
         }
@@ -958,11 +961,10 @@ def write_run(
     if dict(retrieval_config) != protocol["retrieval_config"]:
         raise ValueError("retrieval config does not match the frozen protocol")
     _validate_real_run(results, real_execution=real_execution)
-    frozen_references = (
-        _snapshot_references(frozen_corpus)
-        if frozen_corpus is not None
-        else validate_evaluation_contract()
-    )
+    if frozen_corpus is None:
+        _, frozen_corpus, frozen_references = _validated_frozen_corpus()
+    else:
+        frozen_references = _snapshot_references(frozen_corpus)
     _validate_canonical_results(results)
     _validate_result_evidence(results, frozen_references)
     metrics = summarize(results, frozen_corpus=frozen_corpus)
@@ -1015,6 +1017,7 @@ def write_run(
         "embedding_model": protocol["embedding_model"],
         "generation": generation,
         "corpus_version": corpus_version,
+        "frozen_corpus_snapshot": frozen_corpus,
         "frozen_evidence_references": sorted(frozen_references),
         "retrieval_config": dict(retrieval_config),
         "embedding_usage": dict(embedding_usage or {}),
@@ -1069,15 +1072,22 @@ def finalize_human_review(
     """Attach completed blinded human scores to an existing real run."""
     _validate_canonical_results(results)
     manifest = json.loads((output_dir / "manifest.json").read_text())
+    corpus_snapshot = manifest.get("frozen_corpus_snapshot")
     references = manifest.get("frozen_evidence_references")
-    if not isinstance(references, list) or any(
-        not isinstance(reference, list)
-        or len(reference) != 3
-        or any(not isinstance(value, str) or not value for value in reference)
-        for reference in references
+    if (
+        not isinstance(corpus_snapshot, str)
+        or not isinstance(references, list)
+        or any(
+            not isinstance(reference, list)
+            or len(reference) != 3
+            or any(not isinstance(value, str) or not value for value in reference)
+            for reference in references
+        )
     ):
-        raise ValueError("run manifest has invalid frozen evidence references")
-    frozen_references = frozenset(tuple(reference) for reference in references)
+        raise ValueError("run manifest has an invalid frozen corpus snapshot")
+    frozen_references = _snapshot_references(corpus_snapshot)
+    if frozen_references != frozenset(tuple(reference) for reference in references):
+        raise ValueError("run manifest evidence references do not match its snapshot")
     _validate_result_evidence(results, frozen_references)
     scores_path = output_dir / "human-review-scores.json"
     if scores_path.exists():
@@ -1119,6 +1129,6 @@ def finalize_human_review(
     correctness = human_scores_from_blind_review(review_key, review_scores)
     manifest_path = output_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
-    manifest["metrics"] = summarize(results, correctness)
+    manifest["metrics"] = summarize(results, correctness, frozen_corpus=corpus_snapshot)
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     scores_path.write_text(json.dumps(review_scores, indent=2, sort_keys=True) + "\n")
