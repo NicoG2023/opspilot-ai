@@ -21,6 +21,20 @@ from opspilot.infrastructure.knowledge.embeddings import EMBEDDING_DIMENSIONS
 from opspilot.infrastructure.persistence.models import DocumentChunk, KnowledgeDocument
 
 
+def document_ingestion_lock_key(
+    *,
+    scope_id: str,
+    source_id: str,
+    content_hash: str,
+    embedding_model: str,
+    chunking_version: str,
+) -> str:
+    return json.dumps(
+        [scope_id, source_id, content_hash, embedding_model, chunking_version],
+        separators=(",", ":"),
+    )
+
+
 class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
     def __init__(self, database_url: str) -> None:
         self._engine = create_engine(database_url)
@@ -40,9 +54,12 @@ class SqlAlchemyKnowledgeRepository(KnowledgeRepository):
         embedding_model: str,
         chunking_version: str,
     ) -> Iterator[None]:
-        lock_key = json.dumps(
-            [scope_id, source_id, content_hash, embedding_model, chunking_version],
-            separators=(",", ":"),
+        lock_key = document_ingestion_lock_key(
+            scope_id=scope_id,
+            source_id=source_id,
+            content_hash=content_hash,
+            embedding_model=embedding_model,
+            chunking_version=chunking_version,
         )
         with self._lock_engine.connect() as connection:
             acquired = False
