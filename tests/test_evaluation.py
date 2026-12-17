@@ -258,7 +258,8 @@ def test_artifact_helpers_use_the_validated_corpus_snapshot(
     )
     case = next(case for case in load_cases(CASES) if case.split == "test")
     result = real_pair(case)
-    references = validate_evaluation_contract()
+    validate_evaluation_contract()
+    snapshot = corpus_path.read_text()
     corpus_path.write_text("edited after the run snapshot was validated")
     output = tmp_path / "results" / "run-snapshot"
     monkeypatch.setattr(
@@ -276,7 +277,7 @@ def test_artifact_helpers_use_the_validated_corpus_snapshot(
         corpus_version=CORPUS_VERSION,
         retrieval_config=RETRIEVAL_CONFIG,
         real_execution=True,
-        frozen_references=references,
+        frozen_corpus=snapshot,
     )
     key = json.loads((output / "human-review-key.json").read_text())
     finalize_human_review(
@@ -285,6 +286,41 @@ def test_artifact_helpers_use_the_validated_corpus_snapshot(
         {review_id: True for review_id in key},
     )
     assert (output / "human-review-scores.json").exists()
+
+
+def test_artifact_writer_rejects_caller_fabricated_corpus_references(
+    tmp_path: Path,
+) -> None:
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    fabricated = {
+        "source_id": "fabricated",
+        "version": "0" * 64,
+        "locator": "lines:1-1",
+    }
+    rag = replace(
+        real_output("rag"),
+        retrieved_evidence=(fabricated,),
+        report={
+            "abstained": False,
+            "hypotheses": [{"statement": "fabricated", "evidence": [fabricated]}],
+        },
+    )
+    result = replace(real_pair(case), rag=rag)
+
+    with pytest.raises(
+        ValueError, match="RAG retrieved evidence is outside the frozen corpus"
+    ):
+        write_run(
+            tmp_path / "results" / "run-fabricated",
+            [result],
+            dataset_version="0.2.0",
+            protocol_version="0.2.0",
+            commit="reviewed-commit",
+            corpus_version=CORPUS_VERSION,
+            retrieval_config=RETRIEVAL_CONFIG,
+            real_execution=True,
+            frozen_corpus=(ROOT / "datasets/corpus/payments-synthetic.md").read_text(),
+        )
 
 
 def test_validated_corpus_snapshot_is_unchanged_by_later_file_edit(
