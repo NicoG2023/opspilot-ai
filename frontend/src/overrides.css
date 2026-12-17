@@ -9,5 +9,14 @@
 .search input:focus{outline:3px solid #2463b1;outline-offset:2px;border-radius:2px}
 .primary-btn:disabled,.generate:disabled{background-color:#60738b;color:#fff;opacity:1}
 input,textarea,select,.search,.secondary-btn,.health-check{border-color:#74849a}
+.mode-switch button{color:#4c5b6d}.mode-switch button.selected{color:#2463b1}
+.primary-btn,.generate{background-color:#2b67b1}.primary-btn:hover,.generate:hover{background-color:#286ac4}
+.summary-title,.detail-footer button,.api-config input[readonly]{color:#4c5b6d}
+.icon-btn,.help-btn{color:#64748b}
+.metric-icon.green{color:#16805c}.metric-icon.amber{color:#8a5a00}.warning-icon{color:#8a5a00}
+.citation svg,.detail-footer span svg{color:#4c6b8c}
+.live-dot,.foot-status span{background:#18805d}
+.secondary-btn:disabled,.health-check:disabled{background:#eef2f6;color:#526276;opacity:1}
+input::placeholder,textarea::placeholder{color:#59697d;opacity:1}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:560px){.page-head>.primary-btn{font-size:10px}}
