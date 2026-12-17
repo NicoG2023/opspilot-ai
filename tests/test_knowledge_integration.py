@@ -1,5 +1,4 @@
 import hashlib
-import json
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -22,7 +21,10 @@ from opspilot.infrastructure.knowledge.embeddings import (
 )
 from opspilot.infrastructure.knowledge.ingestion import DocumentIngestor
 from opspilot.infrastructure.knowledge.retrieval import LocalRetriever
-from opspilot.infrastructure.persistence.knowledge import SqlAlchemyKnowledgeRepository
+from opspilot.infrastructure.persistence.knowledge import (
+    SqlAlchemyKnowledgeRepository,
+    document_ingestion_lock_key,
+)
 
 
 class DeterministicEmbedder:
@@ -338,15 +340,12 @@ def test_postgres_releases_ingestion_lock_after_embedding_failure(
     with pytest.raises(RuntimeError, match="synthetic provider failure"):
         ingestor.ingest(document)
 
-    lock_key = json.dumps(
-        [
-            document.scope_id,
-            document.source_id,
-            hashlib.sha256(document.content.encode()).hexdigest(),
-            EMBEDDING_MODEL,
-            CHUNKING_VERSION,
-        ],
-        separators=(",", ":"),
+    lock_key = document_ingestion_lock_key(
+        scope_id=document.scope_id,
+        source_id=document.source_id,
+        content_hash=hashlib.sha256(document.content.encode()).hexdigest(),
+        embedding_model=EMBEDDING_MODEL,
+        chunking_version=CHUNKING_VERSION,
     )
     engine = create_engine(integration_database_url, poolclass=NullPool)
     try:
@@ -413,6 +412,43 @@ def test_postgres_preserves_ingestion_error_when_unlock_fails(
         ),
     ):
         raise ValueError("synthetic ingestion failure")
+    assert invalidated
+
+
+@pytest.mark.integration
+def test_postgres_surfaces_unlock_error_after_successful_ingestion(
+    knowledge_repository: SqlAlchemyKnowledgeRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_execute = Connection.execute
+    original_invalidate = Connection.invalidate
+    invalidated = False
+
+    def fail_unlock(
+        self: Connection, statement: object, *args: object, **kwargs: object
+    ):
+        if "pg_advisory_unlock" in str(statement):
+            raise RuntimeError("synthetic unlock failure")
+        return original_execute(self, statement, *args, **kwargs)
+
+    def record_invalidation(self: Connection, *args: object, **kwargs: object) -> None:
+        nonlocal invalidated
+        invalidated = True
+        original_invalidate(self, *args, **kwargs)
+
+    monkeypatch.setattr(Connection, "execute", fail_unlock)
+    monkeypatch.setattr(Connection, "invalidate", record_invalidation)
+    with (
+        pytest.raises(RuntimeError, match="synthetic unlock failure"),
+        knowledge_repository.lock_document_ingestion(
+            scope_id="payments-team",
+            source_id="cleanup-success",
+            content_hash="content-hash",
+            embedding_model=EMBEDDING_MODEL,
+            chunking_version=CHUNKING_VERSION,
+        ),
+    ):
+        pass
     assert invalidated
 
 
