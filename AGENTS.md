@@ -27,6 +27,7 @@ See the mission and blueprint for product goals, scope, and design details.
 - `pyproject.toml` and `uv.lock` — Python package metadata and locked dependencies.
 - `.python-version` — Python version selected for local development and CI.
 - `Makefile` — local verification and formatting commands.
+- `frontend/SECURITY_AUDIT.md` — dated frontend dependency advisory classification and disposition.
 - `src/opspilot/` — importable Python package.
 - `src/opspilot/api.py` — FastAPI app factory, scoped incident routes, health checks, and request correlation.
 - `src/opspilot/application/incidents.py` — shared incident record and repository contract.
