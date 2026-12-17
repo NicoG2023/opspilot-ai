@@ -66,36 +66,44 @@ def frozen_corpus_identity() -> dict[str, str]:
     return identity
 
 
-def _validated_frozen_corpus() -> tuple[dict[str, str], str, frozenset[Reference]]:
-    """Return the exact corpus snapshot whose identity and evidence were validated."""
+def _snapshot_references(corpus: str) -> frozenset[Reference]:
     protocol = _protocol()
-    dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
-    identity = frozen_corpus_identity()
-    corpus_path = (PROTOCOL_PATH.parent.parent / identity["path"]).resolve()
-    corpus = corpus_path.read_text()
+    retrieval_config = protocol["retrieval_config"]
     version = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
-    if CHUNKING_VERSION != protocol["retrieval_config"]["chunking_version"]:
+    if version != retrieval_config["corpus_version"]:
+        raise ValueError("frozen corpus snapshot hash does not match the protocol")
+    if CHUNKING_VERSION != retrieval_config["chunking_version"]:
         raise ValueError(
             "runtime chunking version does not match the evaluation protocol"
         )
-    if version != identity["version"]:
-        raise ValueError("frozen corpus hash does not match its manifest and protocol")
     frozen_references = frozenset(
-        (identity["source_id"], version, chunk.locator)
+        (retrieval_config["corpus_source_id"], version, chunk.locator)
         for chunk in chunk_document(corpus)
     )
     locators = {reference[2] for reference in frozen_references}
-    cases = load_cases(dataset_root / "cases.jsonl")
-    for case in cases:
+    dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
+    for case in load_cases(dataset_root / "cases.jsonl"):
         for source_id, source_version, locator in case.relevant_evidence:
             if (
-                source_id != identity["source_id"]
+                source_id != retrieval_config["corpus_source_id"]
                 or source_version != version
                 or locator not in locators
             ):
                 raise ValueError(
                     f"evaluation evidence for {case.case_id} does not resolve to the frozen corpus"
                 )
+    return frozen_references
+
+
+def _validated_frozen_corpus() -> tuple[dict[str, str], str, frozenset[Reference]]:
+    """Return the exact corpus snapshot whose identity and evidence were validated."""
+    identity = frozen_corpus_identity()
+    corpus_path = (PROTOCOL_PATH.parent.parent / identity["path"]).resolve()
+    corpus = corpus_path.read_text()
+    version = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
+    if version != identity["version"]:
+        raise ValueError("frozen corpus hash does not match its manifest and protocol")
+    frozen_references = _snapshot_references(corpus)
     return identity, corpus, frozen_references
 
 
@@ -186,7 +194,6 @@ def model_output_from_api(
 
 @cache
 def _frozen_test_case_ids() -> frozenset[str]:
-    validate_evaluation_contract()
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
     manifest = cast(
         dict[str, Any], json.loads((dataset_root / "manifest.json").read_text())
@@ -664,6 +671,7 @@ def summarize(
     human_correctness: Mapping[tuple[str, Strategy], bool] | None = None,
     *,
     _include_splits: bool = True,
+    frozen_corpus: str | None = None,
 ) -> dict[str, object]:
     complete = bool(results) and all(
         result.baseline is not None and result.rag is not None and not result.failures
@@ -677,7 +685,12 @@ def summarize(
     )
     if frozen_test_complete:
         _validate_canonical_results(results)
-        _validate_result_evidence(results, validate_evaluation_contract())
+        _validate_result_evidence(
+            results,
+            _snapshot_references(frozen_corpus)
+            if frozen_corpus is not None
+            else validate_evaluation_contract(),
+        )
     summary: dict[str, object] = {
         "case_count": len(results),
         "complete": complete,
@@ -798,6 +811,7 @@ def summarize(
                 if human_correctness is not None
                 else None,
                 _include_splits=False,
+                frozen_corpus=frozen_corpus,
             )
             for split in splits
         }
@@ -807,6 +821,7 @@ def summarize(
                 [result for result in results if result.family == family],
                 _scores_for_results(human_correctness, results, family=family),
                 _include_splits=False,
+                frozen_corpus=frozen_corpus,
             )
             for family in families
         }
@@ -816,6 +831,7 @@ def summarize(
                 [result for result in results if result.case_type == case_type],
                 _scores_for_results(human_correctness, results, case_type=case_type),
                 _include_splits=False,
+                frozen_corpus=frozen_corpus,
             )
             for case_type in case_types
         }
@@ -932,6 +948,7 @@ def write_run(
     embedding_usage: Mapping[str, int | float | str] | None = None,
     preflight_usage: Mapping[str, int] | None = None,
     real_execution: bool = False,
+    frozen_corpus: str | None = None,
 ) -> None:
     """Write only real caller-supplied run outputs; never overwrite artifacts."""
     protocol = _protocol()
@@ -944,10 +961,13 @@ def write_run(
     if dict(retrieval_config) != protocol["retrieval_config"]:
         raise ValueError("retrieval config does not match the frozen protocol")
     _validate_real_run(results, real_execution=real_execution)
-    frozen_references = validate_evaluation_contract()
+    if frozen_corpus is None:
+        _, frozen_corpus, frozen_references = _validated_frozen_corpus()
+    else:
+        frozen_references = _snapshot_references(frozen_corpus)
     _validate_canonical_results(results)
     _validate_result_evidence(results, frozen_references)
-    metrics = summarize(results)
+    metrics = summarize(results, frozen_corpus=frozen_corpus)
     strategy_metrics = cast(dict[str, dict[str, object]], metrics["strategies"])
     report_costs = [
         float(cast(int | float, cost))
@@ -997,6 +1017,8 @@ def write_run(
         "embedding_model": protocol["embedding_model"],
         "generation": generation,
         "corpus_version": corpus_version,
+        "frozen_corpus_snapshot": frozen_corpus,
+        "frozen_evidence_references": sorted(frozen_references),
         "retrieval_config": dict(retrieval_config),
         "embedding_usage": dict(embedding_usage or {}),
         "model_identity_preflight_usage": dict(preflight_usage or {}),
@@ -1049,7 +1071,24 @@ def finalize_human_review(
 ) -> None:
     """Attach completed blinded human scores to an existing real run."""
     _validate_canonical_results(results)
-    _validate_result_evidence(results, validate_evaluation_contract())
+    manifest = json.loads((output_dir / "manifest.json").read_text())
+    corpus_snapshot = manifest.get("frozen_corpus_snapshot")
+    references = manifest.get("frozen_evidence_references")
+    if (
+        not isinstance(corpus_snapshot, str)
+        or not isinstance(references, list)
+        or any(
+            not isinstance(reference, list)
+            or len(reference) != 3
+            or any(not isinstance(value, str) or not value for value in reference)
+            for reference in references
+        )
+    ):
+        raise ValueError("run manifest has an invalid frozen corpus snapshot")
+    frozen_references = _snapshot_references(corpus_snapshot)
+    if frozen_references != frozenset(tuple(reference) for reference in references):
+        raise ValueError("run manifest evidence references do not match its snapshot")
+    _validate_result_evidence(results, frozen_references)
     scores_path = output_dir / "human-review-scores.json"
     if scores_path.exists():
         raise FileExistsError(f"human review already finalized: {scores_path}")
@@ -1090,6 +1129,6 @@ def finalize_human_review(
     correctness = human_scores_from_blind_review(review_key, review_scores)
     manifest_path = output_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
-    manifest["metrics"] = summarize(results, correctness)
+    manifest["metrics"] = summarize(results, correctness, frozen_corpus=corpus_snapshot)
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     scores_path.write_text(json.dumps(review_scores, indent=2, sort_keys=True) + "\n")
