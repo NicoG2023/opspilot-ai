@@ -7,5 +7,7 @@
 .severity.high{color:#a12f26}.severity.medium{color:#704800}.severity.low{color:#17623e}
 .api-config>span{color:#176b50}.metric:nth-child(2)>small{color:#176b50}.metric:nth-child(3)>small{color:#526c3f}
 .search input:focus{outline:3px solid #2463b1;outline-offset:2px;border-radius:2px}
+.primary-btn:disabled,.generate:disabled{background-color:#60738b;color:#fff;opacity:1}
+input,textarea,select,.search,.secondary-btn,.health-check{border-color:#74849a}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:560px){.page-head>.primary-btn{font-size:10px}}

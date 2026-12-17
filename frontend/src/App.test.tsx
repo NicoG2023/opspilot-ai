@@ -78,6 +78,10 @@ describe('dashboard demo and live gate', () => {
     const trigger = screen.getAllByRole('button', { name: 'New incident' })[0];
     fireEvent.click(trigger);
     await waitFor(() => expect(screen.getByPlaceholderText('e.g. Payment API returns 503')).toHaveFocus());
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByPlaceholderText('e.g. Payment API returns 503')).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
@@ -86,7 +90,7 @@ describe('dashboard demo and live gate', () => {
     render(<App />);
     expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Incidents/ })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('button', { name: /payments.*503/i })[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Payment API elevated 503s/i })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
     expect(screen.getByRole('status')).toHaveTextContent('Not checked');
   });
