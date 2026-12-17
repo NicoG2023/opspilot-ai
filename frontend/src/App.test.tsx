@@ -90,6 +90,7 @@ describe('dashboard demo and live gate', () => {
   it('exposes the current section, selected incident, and changing API status to assistive technology', async () => {
     render(<App />);
     expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Incident list' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Incidents/ })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Payment API elevated 503s/i })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
@@ -135,5 +136,54 @@ describe('dashboard demo and live gate', () => {
     await waitFor(() => expect(screen.getAllByText('Second incident').length).toBeGreaterThan(0));
     expect(screen.queryByText('Previous report')).not.toBeInTheDocument();
     expect(screen.getByText('No report yet')).toBeInTheDocument();
+  });
+  it('announces API loading and successful incident lookup', async () => {
+    let finishLookup!: (response: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finishLookup = resolve; }));
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
+    await userEvent.type(screen.getByLabelText('Bearer token'), 'local-token');
+    await userEvent.type(screen.getByPlaceholderText('Paste incident UUID'), 'id-123');
+    await userEvent.click(screen.getByRole('button', { name: 'Load incident' }));
+    expect(screen.getByText('Loading incident.')).toHaveAttribute('role', 'status');
+    finishLookup(new Response(JSON.stringify({ id: 'id-123', title: 'Loaded incident', description: 'Synthetic API response', service: 'payments', environment: 'staging', severity: 'high', created_at: '2026-12-15T00:00:00Z' }), { status: 200 }));
+    expect(await screen.findByText('Incident loaded.')).toHaveAttribute('role', 'status');
+  });
+  it('announces incident creation while the dialog is open and after it closes', async () => {
+    let finishCreate!: (response: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finishCreate = resolve; }));
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
+    await userEvent.type(screen.getByLabelText('Bearer token'), 'local-token');
+    await userEvent.click(screen.getByRole('button', { name: 'New incident' }));
+    await userEvent.type(screen.getByPlaceholderText('e.g. Payment API returns 503'), 'Created incident');
+    await userEvent.type(screen.getByPlaceholderText('What happened? Include observed symptoms.'), 'Synthetic test');
+    await userEvent.type(screen.getByPlaceholderText('payments-api'), 'payments');
+    await userEvent.type(screen.getByPlaceholderText('staging'), 'staging');
+    await userEvent.click(screen.getByRole('button', { name: 'Create incident' }));
+    expect(screen.getByRole('dialog').querySelector('[role="status"]')).toHaveTextContent('Creating incident.');
+    finishCreate(new Response(JSON.stringify({ id: 'created-id', title: 'Created incident', description: 'Synthetic test', service: 'payments', environment: 'staging', severity: 'high', created_at: '2026-12-15T00:00:00Z' }), { status: 201 }));
+    expect(await screen.findByText('Incident created.')).toHaveAttribute('role', 'status');
+  });
+  it('restores focus to Generate when Continue starts report generation', async () => {
+    let finishReport!: (response: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).includes('/reports') ? new Promise(resolve => { finishReport = resolve; }) : new Response(JSON.stringify({ id: 'id-123', title: 'Loaded incident', description: 'Synthetic API response', service: 'payments', environment: 'staging', severity: 'high', created_at: '2026-12-15T00:00:00Z' }), { status: 200 }));
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
+    await userEvent.type(screen.getByLabelText('Bearer token'), 'local-token');
+    await userEvent.type(screen.getByPlaceholderText('Paste incident UUID'), 'id-123');
+    await userEvent.click(screen.getByRole('button', { name: 'Load incident' }));
+    await screen.findByText('Incident loaded.');
+    await userEvent.click(document.querySelector('.generate')!);
+    await userEvent.click(screen.getByRole('button', { name: /Continue/ }));
+    expect(screen.getByRole('button', { name: /Generate/ })).toHaveFocus();
+    expect(screen.getByText('Generating report.')).toHaveAttribute('role', 'status');
+    finishReport(new Response(JSON.stringify({ summary: 'ok', hypotheses: [], abstained: true, missing_information: [], recommended_steps: [], limitations: [] }), { status: 200 }));
+    await screen.findByText('Report generated.');
+    await userEvent.click(screen.getByRole('button', { name: /Generate/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Continue/ }));
+    expect(screen.getByText('Generating report.')).toBeInTheDocument();
+    finishReport(new Response(JSON.stringify({ summary: 'ok again', hypotheses: [], abstained: true, missing_information: [], recommended_steps: [], limitations: [] }), { status: 200 }));
+    await screen.findByText('Report generated.');
   });
 });

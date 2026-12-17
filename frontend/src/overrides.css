@@ -9,6 +9,8 @@
 .search input:focus{outline:3px solid #2463b1;outline-offset:2px;border-radius:2px}
 .primary-btn:disabled,.generate:disabled{background-color:#60738b;color:#fff;opacity:1}
 input,textarea,select,.search,.secondary-btn,.health-check{border-color:#74849a}
+.lookup-form input,.api-config input,.modal input,.modal textarea,.modal select,.report-controls select{border-color:#74849a}
+.nav-item.active{color:#2463b1}.nav-count{color:#164a83}.steps li span{color:#355575}.dot-sep,.row-meta i,.citation i{color:#59697d}
 .mode-switch button{color:#4c5b6d}.mode-switch button.selected{color:#2463b1}
 .primary-btn,.generate{background-color:#2b67b1}.primary-btn:hover,.generate:hover{background-color:#286ac4}
 .summary-title,.detail-footer button,.api-config input[readonly]{color:#4c5b6d}
