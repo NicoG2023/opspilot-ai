@@ -62,6 +62,26 @@ describe('dashboard mode changes during API requests', () => {
     expect(screen.getByText(/likely connection-pool saturation/)).toBeInTheDocument();
   });
 
+  it('does not show a report error after switching to Demo', async () => {
+    let failReport!: (error: Error) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => String(input).includes('/reports')
+      ? new Promise((_, reject) => { failReport = reject; })
+      : new Response(JSON.stringify(liveIncident), { status: 200 }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Local API/ }));
+    await user.type(screen.getByLabelText('Bearer token'), 'local-token');
+    await user.type(screen.getByPlaceholderText('Paste incident UUID'), 'live-id');
+    await user.click(screen.getByRole('button', { name: 'Load incident' }));
+    await screen.findByText('Incident loaded.');
+    await user.click(document.querySelector('.generate')!);
+    await user.click(screen.getByRole('button', { name: /Continue/ }));
+    await user.click(screen.getByRole('button', { name: 'Demo' }));
+    failReport(new Error('Live report failed'));
+    await waitFor(() => expect(screen.getByText(/Synthetic data only/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('does not add an incident when creation finishes after switching to Demo', async () => {
     let finishCreate!: (response: Response) => void;
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finishCreate = resolve; }));
@@ -79,6 +99,25 @@ describe('dashboard mode changes during API requests', () => {
     finishCreate(new Response(JSON.stringify({ ...liveIncident, title: 'Created live incident' }), { status: 201 }));
     await waitFor(() => expect(screen.getByText(/Synthetic data only/)).toBeInTheDocument());
     expect(within(screen.getByRole('group', { name: 'Incident list' })).queryByText('Created live incident')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not show a creation error after switching to Demo', async () => {
+    let failCreate!: (error: Error) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise((_, reject) => { failCreate = reject; }));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Local API/ }));
+    await user.type(screen.getByLabelText('Bearer token'), 'local-token');
+    await user.click(screen.getByRole('button', { name: 'New incident' }));
+    await user.type(screen.getByPlaceholderText('e.g. Payment API returns 503'), 'Failed live incident');
+    await user.type(screen.getByPlaceholderText('What happened? Include observed symptoms.'), 'Live description');
+    await user.type(screen.getByPlaceholderText('payments-api'), 'payments');
+    await user.type(screen.getByPlaceholderText('staging'), 'staging');
+    await user.click(screen.getByRole('button', { name: 'Create incident' }));
+    await user.click(screen.getByRole('button', { name: 'Demo' }));
+    failCreate(new Error('Live creation failed'));
+    await waitFor(() => expect(screen.getByText(/Synthetic data only/)).toBeInTheDocument());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
