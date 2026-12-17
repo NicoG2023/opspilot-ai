@@ -29,6 +29,7 @@ describe('dashboard demo and live gate', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: /Continue/ }));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Report generated.')).toHaveAttribute('aria-live', 'polite');
   });
   it('shows sanitized API errors in the live report panel', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).includes('/reports') ? new Response(JSON.stringify({ detail: 'Report generation unavailable' }), { status: 503 }) : new Response(JSON.stringify({ id: 'id-123', title: 'Loaded incident', description: 'Synthetic API response', service: 'payments', environment: 'staging', severity: 'high', created_at: '2026-12-15T00:00:00Z' }), { status: 200 }));
@@ -92,7 +93,7 @@ describe('dashboard demo and live gate', () => {
     expect(screen.getByRole('link', { name: /Incidents/ })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: /Payment API elevated 503s/i })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
-    expect(screen.getByRole('status')).toHaveTextContent('Not checked');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Not checked');
   });
   it('shows incident creation failures inside the create dialog', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: 'Invalid or missing bearer token' }), { status: 401 }));
