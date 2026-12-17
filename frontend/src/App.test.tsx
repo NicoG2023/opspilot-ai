@@ -82,6 +82,14 @@ describe('dashboard demo and live gate', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
+  it('exposes the current section, selected incident, and changing API status to assistive technology', async () => {
+    render(<App />);
+    expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Incidents/ })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('button', { name: /payments.*503/i })[0]).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: /Local API/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('Not checked');
+  });
   it('shows incident creation failures inside the create dialog', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: 'Invalid or missing bearer token' }), { status: 401 }));
     render(<App />);
