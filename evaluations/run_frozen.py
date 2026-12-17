@@ -211,6 +211,7 @@ def _run_frozen(output_dir: Path) -> None:
             },
             preflight_usage=preflight_usage,
             real_execution=True,
+            frozen_references=evidence_allowlist,
         )
     finally:
         report_generator.close()

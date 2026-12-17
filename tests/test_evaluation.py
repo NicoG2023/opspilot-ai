@@ -218,6 +218,75 @@ def test_frozen_corpus_identity_rejects_path_escape(
         evaluation_runner.frozen_corpus_identity()
 
 
+def test_frozen_corpus_identity_rejects_absolute_path_escape(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    manifest_path = dataset / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["corpus_references"][0]["path"] = str(tmp_path.parent / "outside.md")
+    manifest_path.write_text(json.dumps(manifest))
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+
+    with pytest.raises(ValueError, match="stay inside the repository"):
+        evaluation_runner.frozen_corpus_identity()
+
+
+def test_artifact_helpers_use_the_validated_corpus_snapshot(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    evaluations = tmp_path / "evaluations"
+    dataset = tmp_path / "datasets" / "evaluation"
+    corpus_dir = tmp_path / "datasets" / "corpus"
+    evaluations.mkdir()
+    dataset.mkdir(parents=True)
+    corpus_dir.mkdir(parents=True)
+    shutil.copy2(evaluation_runner.PROTOCOL_PATH, evaluations / "protocol.json")
+    shutil.copy2(ROOT / "datasets/evaluation/manifest.json", dataset / "manifest.json")
+    shutil.copy2(ROOT / "datasets/evaluation/cases.jsonl", dataset / "cases.jsonl")
+    corpus_path = corpus_dir / "payments-synthetic.md"
+    shutil.copy2(ROOT / "datasets/corpus/payments-synthetic.md", corpus_path)
+    monkeypatch.setattr(
+        evaluation_runner, "PROTOCOL_PATH", evaluations / "protocol.json"
+    )
+    case = next(case for case in load_cases(CASES) if case.split == "test")
+    result = real_pair(case)
+    references = validate_evaluation_contract()
+    corpus_path.write_text("edited after the run snapshot was validated")
+    output = tmp_path / "results" / "run-snapshot"
+    monkeypatch.setattr(
+        evaluation_runner,
+        "validate_evaluation_contract",
+        lambda: pytest.fail("live corpus contract was re-read"),
+    )
+
+    write_run(
+        output,
+        [result],
+        dataset_version="0.2.0",
+        protocol_version="0.2.0",
+        commit="reviewed-commit",
+        corpus_version=CORPUS_VERSION,
+        retrieval_config=RETRIEVAL_CONFIG,
+        real_execution=True,
+        frozen_references=references,
+    )
+    key = json.loads((output / "human-review-key.json").read_text())
+    finalize_human_review(
+        output,
+        [result],
+        {review_id: True for review_id in key},
+    )
+    assert (output / "human-review-scores.json").exists()
+
+
 def test_validated_corpus_snapshot_is_unchanged_by_later_file_edit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

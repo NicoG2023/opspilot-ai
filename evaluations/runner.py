@@ -186,7 +186,6 @@ def model_output_from_api(
 
 @cache
 def _frozen_test_case_ids() -> frozenset[str]:
-    validate_evaluation_contract()
     dataset_root = PROTOCOL_PATH.parent.parent / "datasets" / "evaluation"
     manifest = cast(
         dict[str, Any], json.loads((dataset_root / "manifest.json").read_text())
@@ -664,6 +663,7 @@ def summarize(
     human_correctness: Mapping[tuple[str, Strategy], bool] | None = None,
     *,
     _include_splits: bool = True,
+    frozen_references: frozenset[Reference] | None = None,
 ) -> dict[str, object]:
     complete = bool(results) and all(
         result.baseline is not None and result.rag is not None and not result.failures
@@ -677,7 +677,12 @@ def summarize(
     )
     if frozen_test_complete:
         _validate_canonical_results(results)
-        _validate_result_evidence(results, validate_evaluation_contract())
+        _validate_result_evidence(
+            results,
+            frozen_references
+            if frozen_references is not None
+            else validate_evaluation_contract(),
+        )
     summary: dict[str, object] = {
         "case_count": len(results),
         "complete": complete,
@@ -932,6 +937,7 @@ def write_run(
     embedding_usage: Mapping[str, int | float | str] | None = None,
     preflight_usage: Mapping[str, int] | None = None,
     real_execution: bool = False,
+    frozen_references: frozenset[Reference] | None = None,
 ) -> None:
     """Write only real caller-supplied run outputs; never overwrite artifacts."""
     protocol = _protocol()
@@ -944,10 +950,14 @@ def write_run(
     if dict(retrieval_config) != protocol["retrieval_config"]:
         raise ValueError("retrieval config does not match the frozen protocol")
     _validate_real_run(results, real_execution=real_execution)
-    frozen_references = validate_evaluation_contract()
+    frozen_references = (
+        frozen_references
+        if frozen_references is not None
+        else validate_evaluation_contract()
+    )
     _validate_canonical_results(results)
     _validate_result_evidence(results, frozen_references)
-    metrics = summarize(results)
+    metrics = summarize(results, frozen_references=frozen_references)
     strategy_metrics = cast(dict[str, dict[str, object]], metrics["strategies"])
     report_costs = [
         float(cast(int | float, cost))
@@ -997,6 +1007,7 @@ def write_run(
         "embedding_model": protocol["embedding_model"],
         "generation": generation,
         "corpus_version": corpus_version,
+        "frozen_evidence_references": sorted(frozen_references),
         "retrieval_config": dict(retrieval_config),
         "embedding_usage": dict(embedding_usage or {}),
         "model_identity_preflight_usage": dict(preflight_usage or {}),
@@ -1049,7 +1060,17 @@ def finalize_human_review(
 ) -> None:
     """Attach completed blinded human scores to an existing real run."""
     _validate_canonical_results(results)
-    _validate_result_evidence(results, validate_evaluation_contract())
+    manifest = json.loads((output_dir / "manifest.json").read_text())
+    references = manifest.get("frozen_evidence_references")
+    if not isinstance(references, list) or any(
+        not isinstance(reference, list)
+        or len(reference) != 3
+        or any(not isinstance(value, str) or not value for value in reference)
+        for reference in references
+    ):
+        raise ValueError("run manifest has invalid frozen evidence references")
+    frozen_references = frozenset(tuple(reference) for reference in references)
+    _validate_result_evidence(results, frozen_references)
     scores_path = output_dir / "human-review-scores.json"
     if scores_path.exists():
         raise FileExistsError(f"human review already finalized: {scores_path}")
