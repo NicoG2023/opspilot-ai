@@ -17,6 +17,10 @@ def test_frozen_run_estimate_is_conservative_and_below_the_gate() -> None:
     assert "one attempt each" in estimate["assumptions"][0]
 
 
+def test_preflight_output_budget_meets_provider_minimum() -> None:
+    assert frozen_run.PREFLIGHT_OUTPUT_TOKENS >= 16
+
+
 def test_frozen_run_defaults_to_printing_estimate_without_credentials(
     monkeypatch, capsys
 ) -> None:

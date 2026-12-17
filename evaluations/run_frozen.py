@@ -39,7 +39,7 @@ from opspilot.infrastructure.persistence.knowledge import SqlAlchemyKnowledgeRep
 ROOT = Path(__file__).resolve().parent.parent
 ESTIMATED_INPUT_TOKENS_PER_REPORT = 10_000
 PREFLIGHT_INPUT_TOKENS = 512
-PREFLIGHT_OUTPUT_TOKENS = 8
+PREFLIGHT_OUTPUT_TOKENS = 16
 SAFETY_MARGIN = 3
 SPEND_LIMIT_USD = 0.99
 
