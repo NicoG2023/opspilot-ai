@@ -13,6 +13,10 @@ import pytest
 from mcp import Client as MCPClient
 
 import opspilot.infrastructure.mcp_demo.client as demo_client
+from opspilot.infrastructure.mcp_demo.catalog import (
+    ListDeploymentsArguments,
+    SearchLogsArguments,
+)
 from opspilot.infrastructure.mcp_demo.client import _decode_result, call_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -110,15 +114,24 @@ def test_advertised_tool_schemas_include_catalog_bounds(local_server: int) -> No
             }
 
     result = asyncio.run(schemas())
-    logs = result["search_logs"]["properties"]  # type: ignore[index]
-    deployments = result["list_recent_deployments"]["properties"]  # type: ignore[index]
-    for properties in (logs, deployments):
-        assert properties["service"]["minLength"] == 1
-        assert properties["service"]["maxLength"] == 100
-        assert properties["limit"]["minimum"] == 1
-        assert properties["limit"]["maximum"] == 20
-    assert logs["window_minutes"]["minimum"] == 1
-    assert logs["window_minutes"]["maximum"] == 60
+    for name, model in (
+        ("search_logs", SearchLogsArguments),
+        ("list_recent_deployments", ListDeploymentsArguments),
+    ):
+        advertised = result[name]["properties"]  # type: ignore[index]
+        validated = model.model_json_schema()["properties"]
+        for argument, expected in validated.items():
+            expected_bounds = {
+                key: expected[key]
+                for key in ("minLength", "maxLength", "minimum", "maximum")
+                if key in expected
+            }
+            actual_bounds = {
+                key: advertised[argument][key]
+                for key in ("minLength", "maxLength", "minimum", "maximum")
+                if key in advertised[argument]
+            }
+            assert actual_bounds == expected_bounds
 
 
 @pytest.mark.parametrize(
