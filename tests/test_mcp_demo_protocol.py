@@ -5,12 +5,18 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Self
 
 import httpx2
 import pytest
 from mcp import Client as MCPClient
 
 import opspilot.infrastructure.mcp_demo.client as demo_client
+from opspilot.infrastructure.mcp_demo.catalog import (
+    ListDeploymentsArguments,
+    SearchLogsArguments,
+)
 from opspilot.infrastructure.mcp_demo.client import _decode_result, call_tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,15 +85,94 @@ def test_client_calls_synthetic_tool_through_local_mcp_server(
     assert all(item["service"] == "payments-api" for item in deployments)
 
 
-def test_server_rejects_invalid_arguments(local_server: int) -> None:
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("search_logs", {"service": "payments-api", "window_minutes": 0}),
+        ("search_logs", {"service": "x" * 101, "window_minutes": 30}),
+        ("search_logs", {"service": "payments-api", "window_minutes": 30, "limit": 21}),
+        ("list_recent_deployments", {"service": "payments-api", "limit": 0}),
+    ],
+)
+def test_server_rejects_invalid_arguments(
+    local_server: int, name: str, arguments: dict[str, Any]
+) -> None:
     async def call() -> bool:
         async with MCPClient(f"http://127.0.0.1:{local_server}/mcp") as client:
-            result = await client.call_tool(
-                "search_logs", {"service": "payments-api", "window_minutes": 0}
-            )
+            result = await client.call_tool(name, arguments)
         return result.is_error
 
     assert asyncio.run(call())
+
+
+def test_advertised_tool_schemas_include_catalog_bounds(local_server: int) -> None:
+    async def schemas() -> dict[str, dict[str, Any]]:
+        async with MCPClient(f"http://127.0.0.1:{local_server}/mcp") as client:
+            return {
+                tool.name: tool.input_schema
+                for tool in (await client.list_tools()).tools
+            }
+
+    result = asyncio.run(schemas())
+    for name, model in (
+        ("search_logs", SearchLogsArguments),
+        ("list_recent_deployments", ListDeploymentsArguments),
+    ):
+        advertised = result[name]["properties"]  # type: ignore[index]
+        validated = model.model_json_schema()["properties"]
+        for argument, expected in validated.items():
+            expected_bounds = {
+                key: expected[key]
+                for key in ("minLength", "maxLength", "minimum", "maximum")
+                if key in expected
+            }
+            actual_bounds = {
+                key: advertised[argument][key]
+                for key in ("minLength", "maxLength", "minimum", "maximum")
+                if key in advertised[argument]
+            }
+            assert actual_bounds == expected_bounds
+
+
+@pytest.mark.parametrize(
+    ("is_error", "content", "message"),
+    [
+        (True, [], "failed"),
+        (False, [], "no text result"),
+        (False, [SimpleNamespace(type="text", text="not-json")], None),
+        (
+            False,
+            [SimpleNamespace(type="text", text='{"unexpected": true}')],
+            "invalid result",
+        ),
+    ],
+)
+def test_client_rejects_error_or_invalid_results_through_call_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    is_error: bool,
+    content: list[object],
+    message: str | None,
+) -> None:
+    class FakeClient:
+        def __init__(self, *_: object, **__: object) -> None:
+            pass
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *_: object) -> None:
+            return None
+
+        async def call_tool(self, *_: object) -> SimpleNamespace:
+            return SimpleNamespace(is_error=is_error, content=content)
+
+    monkeypatch.setattr(demo_client, "Client", FakeClient)
+    with pytest.raises(RuntimeError if message else ValueError) as caught:
+        asyncio.run(
+            call_tool("search_logs", {"service": "payments-api", "window_minutes": 30})
+        )
+    if message:
+        assert message in str(caught.value)
 
 
 def test_client_rejects_unknown_tool_before_connecting() -> None:

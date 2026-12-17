@@ -2,24 +2,28 @@
 
 import json
 from importlib.resources import files
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+ServiceName = Annotated[str, Field(min_length=1, max_length=100)]
+WindowMinutes = Annotated[int, Field(ge=1, le=60)]
+ResultLimit = Annotated[int, Field(ge=1, le=20)]
 
 
 class SearchLogsArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    service: str = Field(min_length=1, max_length=100)
-    window_minutes: int = Field(ge=1, le=60)
-    limit: int = Field(default=5, ge=1, le=20)
+    service: ServiceName
+    window_minutes: WindowMinutes
+    limit: ResultLimit = 5
 
 
 class ListDeploymentsArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    service: str = Field(min_length=1, max_length=100)
-    limit: int = Field(default=5, ge=1, le=20)
+    service: ServiceName
+    limit: ResultLimit = 5
 
 
 _DATA = json.loads(
