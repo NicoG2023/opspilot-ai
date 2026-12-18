@@ -1,13 +1,13 @@
 # ACTIVE.md
 
 ## Current objective
-Complete the paired, reproducible baseline-versus-RAG evaluation on authorized/synthetic incident cases. GPT-6 Luna and text-embedding-3-small are pinned; any provider/model change needs explicit owner authorization.
+Improve report usefulness without weakening abstention, informed by the completed AI-assisted exploratory benchmark. The benchmark did not meet the preregistered RAG improvement threshold; do not claim success.
 
 ## Next step
-PRs #36–#41 are integrated; the final joint gates pass. Corpus snapshot prerequisite [#35](https://github.com/NicoG2023/opspilot-ai/issues/35) is closed, so #14 is no longer blocked on implementation. Official prices were rechecked 2026-12-16; the no-call estimate remains USD 0.2725. No provider call has been made. The 30-case preflight/run still requires separate explicit owner authorization before any paid call. Do not change provider/model without explicit authorization.
+Review the proposed over-abstention experiment draft before publishing it. Use only the development split for tuning, keep provider/model pins unchanged, and preregister a new held-out benchmark with an independent human scorer before a confirmatory claim.
 
 ## Active tracks
-- D — [#14 cited RAG reports and frozen comparison](https://github.com/NicoG2023/opspilot-ai/issues/14). Offline implementation and gates are complete. Pending: one model-identity preflight, paired 30-case run, blinded human scoring, and evaluation against the preregistered improvement/abstention thresholds. Current no-call estimate: USD 0.2725; obtain separate explicit owner approval before any provider call. Stop on a model mismatch; keep provider/model pins unchanged. No paid call has been made.
+- No published issue is active for the over-abstention experiment; issue [#14](https://github.com/NicoG2023/opspilot-ai/issues/14) is closed with the threshold not met and AI-assisted scoring disclosed in [DR-0006](decisions/DR-0006-ai-assisted-scoring-for-issue14.md).
 
 ## Deferred backlog
 - [#42](https://github.com/NicoG2023/opspilot-ai/issues/42) — cover dialog focus-trap boundary behavior in dashboard tests.
@@ -17,6 +17,7 @@ PRs #36–#41 are integrated; the final joint gates pass. Corpus snapshot prereq
 
 ## Shared contract
 - [DR-0005](decisions/DR-0005-rag-evaluation-contracts.md) — provider/model, API/report/retrieval schemas, dataset fields, evaluation metrics, threshold, and paid-call gate. Retrieval and evaluation both use `sections-400-40-complete-section-v3`.
+- [DR-0006](decisions/DR-0006-ai-assisted-scoring-for-issue14.md) — owner-approved AI-assisted scoring exception and outcome for issue #14; DR-0005 remains unchanged.
 - [Mission](mission/CHALLENGE.md) and [DR-0001](decisions/DR-0001-rag-evaluation-first.md) remain canonical for the product goal.
 
 ## References
