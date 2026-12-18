@@ -87,6 +87,24 @@ describe('dashboard demo and live gate', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
+  it('wraps Tab from the last control to the first in the create dialog', async () => {
+    render(<App />);
+    await userEvent.click(screen.getAllByRole('button', { name: 'New incident' })[0]);
+    const first = screen.getByRole('button', { name: 'Close' });
+    const last = screen.getByRole('button', { name: 'Create incident' });
+    last.focus();
+    await userEvent.tab();
+    expect(first).toHaveFocus();
+  });
+  it('wraps Shift+Tab from the first control to the last in the create dialog', async () => {
+    render(<App />);
+    await userEvent.click(screen.getAllByRole('button', { name: 'New incident' })[0]);
+    const first = screen.getByRole('button', { name: 'Close' });
+    const last = screen.getByRole('button', { name: 'Create incident' });
+    first.focus();
+    await userEvent.tab({ shift: true });
+    expect(last).toHaveFocus();
+  });
   it('exposes the current section, selected incident, and changing API status to assistive technology', async () => {
     render(<App />);
     expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeInTheDocument();
